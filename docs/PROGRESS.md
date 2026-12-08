@@ -13,8 +13,8 @@ Last updated: November 26, 2026.
 | Platinum: brand_year_metrics, category_year | ✅ Rebuilt on deduped data, 4 files |
 | DuckDB checks ("ask it twice") | ✅ Done, incl. dedupe (24/24 years) |
 | brand_alias / dim_brand | ✅ Top 100, 51 merges; L'Oréal Professionnel split out, Norelco → Philips |
-| MongoDB Atlas + Atlas Search | ⏳ To do |
-| Claude complaint labeling (MongoDB MCP) | ⏳ To do |
+| MongoDB Atlas + Atlas Search | ✅ Loaded 190,711 reviews (11 brands), search index ready |
+| Claude complaint labeling | ✅ 1,100 labeled ($2.15); hand check pending |
 | Outcome: share of reviews vs complaints | ✅ Query 03: risers lose ~2x share the next year |
 | Reviewer / graph analysis | ⏳ To do |
 | Live or incremental piece | 💡 Stretch |
@@ -118,10 +118,19 @@ Feedback from Prof. Barry, things to consider:
       See Finding 4 in `results_so_far.md`.
 
 ### Week of Dec 1
-- [ ] MongoDB Atlas: load reviews for ~10 flagged brands (sample; free tier is small).
-- [ ] Atlas Search index on review text; query 05.
-- [ ] Claude labeling of ~1,000 sampled reviews into complaint types; hand-check 100–200.
-- [ ] Query 04 (complaint mix) and 07 (same number in SQL and MQL).
+- [x] MongoDB Atlas (Dec 8): all 190,711 reviews of 11 flagged brands (top 10 risers from query 02
+      + TecUnite) in `beauty.reviews`. `spark/export_mongo.py` (2.3 min) exports them with text;
+      `mongo/load_reviews.py` (3.3 min) loads them. 65 MB on disk, fits the free tier, so no sampling.
+      Checks: 190,711 everywhere; MQL brand x year counts = DuckDB mart on all 140 brand-years.
+      Note: gcloud login expires after ~a week; rerun `gcloud auth login` when Dataproc says reauth.
+- [x] Atlas Search index `review_text` (title + text, English analyzer; brand/year/rating filters): READY.
+- [ ] Query 05 on Atlas Search. Use the `phrase` operator: plain `text` matches either word.
+- [x] Claude labeling (Dec 8): 1,100 low-star reviews (50 per brand x {2019, 2022}) in
+      `beauty.complaint_label`; Opus 5.5, effort low, one batch, 0 failures, $2.15.
+- [ ] Hand-check 150 labels: `mongo/hand_check.py --export` wrote `local/labels/hand_check.csv`.
+- [x] Query 04 (complaint mix): `mongo/q04_complaint_mix.py`. See Finding 5.
+- [ ] Query 07 (same number in SQL and MQL): the check in `mongo/load_reviews.py` already
+      matches 140 brand-years; turn it into a stand-alone query.
 - [ ] Reviewer analysis in Spark (query 06).
 
 ### Week of Dec 7

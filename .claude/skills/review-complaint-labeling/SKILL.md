@@ -1,9 +1,15 @@
 ---
 name: review-complaint-labeling
-description: Use when labeling Amazon beauty reviews with complaint types for this project (the complaint_label table in MongoDB), whether through the Claude API script or the MongoDB MCP server. DRAFT - not yet run.
+description: Use when labeling Amazon beauty reviews with complaint types for this project (the complaint_label collection in MongoDB Atlas), through mongo/label_complaints.py. Ran Dec 8, 2026 on 1,100 reviews.
 ---
 
-# Labeling review complaints (draft)
+# Labeling review complaints
+
+Script: `mongo/label_complaints.py` (`--test N`, then `--run`, then `--collect`). Model
+`claude-opus-5-5`, effort `low`, JSON schema output, one Message Batch (50% price).
+Dec 8 run: 1,100 labeled, 0 failures, $2.15 (~756 input / 44 output tokens per review).
+Ask the user before `--run`: it costs money. Query 04: `mongo/q04_complaint_mix.py`.
+Hand check: `mongo/hand_check.py --export`, the user fills `hand_label`, then `--score`.
 
 ## Goal
 Explain *why* a brand's low-star share rose: label a sample of reviews per
