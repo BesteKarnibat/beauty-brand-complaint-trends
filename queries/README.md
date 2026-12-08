@@ -14,6 +14,6 @@ python queries/run.py queries/02_rise_above_category.sql
 | check | `check_dedupe_all_beauty.sql` | Does DuckDB's dedupe match Spark's? | Done: all 24 years match |
 | 3 | `03_complaints_vs_share.sql` | Did rising-complaint brands lose share of reviews? | Done: not in the same window; yes, one year later (corr -0.17) |
 | 4 | `../mongo/q04_complaint_mix.py` | Complaint mix per brand, 2019 vs 2022 (MongoDB aggregation on Claude labels) | Done: see Finding 5 |
-| 5 | (planned) | Atlas Search: "burning / rash / leaked / new formula" by brand and year | To do |
+| 5 | `../mongo/q05_search_phrases.py` | Atlas Search: complaint phrases by brand, 2019 vs 2022 | Done: see Finding 6 |
 | 6 | (planned) | Reviewer concentration and same-day 5-star bursts | To do |
 | 7 | (planned) | Same number in SQL (DuckDB) and MQL (MongoDB) | To do |

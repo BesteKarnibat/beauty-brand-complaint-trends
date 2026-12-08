@@ -124,7 +124,9 @@ Feedback from Prof. Barry, things to consider:
       Checks: 190,711 everywhere; MQL brand x year counts = DuckDB mart on all 140 brand-years.
       Note: gcloud login expires after ~a week; rerun `gcloud auth login` when Dataproc says reauth.
 - [x] Atlas Search index `review_text` (title + text, English analyzer; brand/year/rating filters): READY.
-- [ ] Query 05 on Atlas Search. Use the `phrase` operator: plain `text` matches either word.
+- [x] Query 05 on Atlas Search (Dec 8): `mongo/q05_search_phrases.py`, all 10,325 low-star reviews
+      of 2019/2022. Confirms query 04 (formula: Irish Spring, Clean & Clear, CRYSTAL; Alba sprayer).
+      Checked against DuckDB regex (+6%, -1.5%). Avoid stop-word phrases ("not the same").
 - [x] Claude labeling (Dec 8): 1,100 low-star reviews (50 per brand x {2019, 2022}) in
       `beauty.complaint_label`; Opus 5.5, effort low, one batch, 0 failures, $2.15.
 - [ ] Hand-check 150 labels: `mongo/hand_check.py --export` wrote `local/labels/hand_check.csv`.

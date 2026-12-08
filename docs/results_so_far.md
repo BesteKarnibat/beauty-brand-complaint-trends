@@ -102,6 +102,28 @@ review = 2 points, so treat differences under ~15 points as noise.
 - Checks: 1,100 of 1,100 labeled, all within the 7 labels, all tied to a real low-star review.
   Hand check of 150 labels: pending.
 
+## Finding 6: text search on every low-star review confirms the labels (query 05)
+
+Atlas Search over **all** 10,325 low-star reviews of the 11 brands in 2019 and 2022, not just the
+1,100 Claude labeled (`mongo/q05_search_phrases.py`). Mentions per 100 low-star reviews:
+
+| Brand | Theme | 2019 | 2022 | Example (2022) |
+|---|---|---|---|---|
+| Alba Botanica | sprayer | 5.5 | **31.2** | "Could not press nozzle with normal pressure." |
+| Irish Spring | formula change | 1.5 | **10.4** | "The new formula has something in it that I'm allergic to." |
+| Clean & Clear | formula change | 0.8 | **9.2** | "...the terrible formula change" |
+| Clean & Clear | fake / knock-off | 0.8 | **8.9** | "Received a knock off that doesn't smell or look like clean and clear." |
+| CRYSTAL Deodorant | formula change | 1.1 | **4.3** | "the new formula this year (2022) doesn't work at all" |
+
+- Two independent methods (Claude reading 1,100 reviews; keyword search over 10,325) point at
+  the **same brands and the same causes**.
+- Claude found one the keywords missed: Alba Botanica's "packaging" rise was spray sunscreens that
+  would not spray, not leaks ("leak" mentions fell 11.8 → 7.1). The sprayer theme was added after.
+- Skin complaints fell overall (5.6 → 3.4 per 100), matching the labels.
+- Checks: Atlas Search vs a DuckDB regex over the same export: formula 152 vs 143 (+6%), leak
+  267 vs 271 (−1.5%). An early version failed this check (619 vs 226): the English analyzer drops
+  stop words, so "not the same" matched every "same". That phrase was removed.
+
 ## Finding 3: ratings are J-shaped
 
 Beauty_and_Personal_Care: 1★ 11.9% · 2★ 5.3% · 3★ 7.2% · 4★ 10.9% · 5★ 64.7%.
