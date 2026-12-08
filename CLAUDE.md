@@ -8,9 +8,11 @@ it has the status, past problems, and the next steps in order.
 ## Where things are
 - Cloud: GCP project `adsp32030-finalproject`, region `us-central1`.
 - Bucket: `gs://adsp32030-amazon-reviews`
-  - `raw/` Bronze (never modify) · `parquet/` Silver · `marts/`, `results/` Platinum
+  - `raw/` Bronze (never modify) · `parquet/` Silver · `gold/` Gold · `marts/`, `results/` Platinum
+  - `exports/` files made for other systems (e.g. `exports/mongo_reviews/` for Atlas)
 - Settings: `infra/config.sh` (source it before any gcloud command).
-- Spark jobs: `spark/` · DuckDB queries: `queries/` · docs: `docs/`.
+- Spark jobs: `spark/` · DuckDB queries: `queries/` · MongoDB scripts: `mongo/` · docs: `docs/`.
+- MongoDB Atlas (free M0): database `beauty`, collection `reviews`; URI in `.env` as `MONGODB_URI`.
 - `local/` holds copies for DuckDB and is git-ignored.
 
 ## How to run

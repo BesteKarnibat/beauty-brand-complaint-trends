@@ -83,6 +83,25 @@ Query 03 (`queries/03_complaints_vs_share.sql`), 259 Beauty_and_Personal_Care br
 - Caveats: reviews stand in for sales; 2023 ends in September, so seasonal brands can be off.
 - Check: the same medians and correlations recomputed in plain Python from the raw mart rows.
 
+## Finding 5: what the complaints were about (Claude labels, query 04)
+
+1,100 low-star reviews labeled by Claude (50 per brand for 2019 and for 2022, 11 flagged brands;
+`mongo/q04_complaint_mix.py`). Shares are of low-star reviews; with 50 per brand-year, one
+review = 2 points, so treat differences under ~15 points as noise.
+
+| Brand | What rose, 2019 → 2022 |
+|---|---|
+| Irish Spring | **formula change** 4% → 34% ("the recently revised Aloe Mist formula") |
+| Alba Botanica | **packaging / leaks** 14% → 46% |
+| BTYMS, LKE, TecUnite | **not effective** 42% → 76%, 62% → 94%, 38% → 74% (nail and lash-tape products) |
+| Clean & Clear | **fake / wrong item** 10% → 32%; irritation fell 48% → 18% |
+
+- All 11 brands together: not effective 37% → 42%, formula change 1% → 7%, irritation 9% → 5%.
+- So the rise is mostly "it doesn't work", plus one formula change and one packaging problem;
+  skin reactions went down, not up.
+- Checks: 1,100 of 1,100 labeled, all within the 7 labels, all tied to a real low-star review.
+  Hand check of 150 labels: pending.
+
 ## Finding 3: ratings are J-shaped
 
 Beauty_and_Personal_Care: 1★ 11.9% · 2★ 5.3% · 3★ 7.2% · 4★ 10.9% · 5★ 64.7%.
