@@ -102,6 +102,38 @@ review = 2 points, so treat differences under ~15 points as noise.
 - Checks: 1,100 of 1,100 labeled, all within the 7 labels, all tied to a real low-star review.
   Hand check of 150 labels: pending.
 
+## Finding 8: when each brand turned (every year 2015–2023)
+
+Year by year from the Spark mart: each brand's 1–2 star share minus its category's (dashboard tab
+"📅 Through the years"; a brand "turned" in the first year from which it stayed worse through 2022).
+
+- **Always worse than the category since at least 2015:** WAHL (+2 in 2015, +11 in 2022, +13 in 2023),
+  Conair, KISS, L'Oréal Paris, Maybelline, Philips, Alba Botanica.
+- **Turned more recently:** COVERGIRL 2017; IMethod and TecUnite 2019; NYX, EAONE, HSI and LKE 2020;
+  Revlon, SheaMoisture, wet n wild and Clean & Clear 2021.
+- **Turned only in 2022:** BTYMS, Irish Spring (−10 in 2021 → +1 in 2022, the formula change), Viking
+  Revolution, Essence.
+- **Better than the category every year shown:** NIVEA, Bath & Body Works, Dove, Neutrogena, CeraVe, e.l.f.
+- Why the headline still compares 2019 with 2022: year-to-year moves for a brand with ~1,000 reviews
+  are mostly noise, 2020–2021 are COVID years, and 2023 is partial. The yearly view shows *when*;
+  the two-snapshot comparison measures *how much*.
+
+## Finding 7: big brands mostly move with their category
+
+From the mart (any brand) and the 10 big brands loaded into Atlas with Claude labels (2019 vs 2022):
+
+- Of the 20 most-reviewed brands of 2022, most sit within a few points of the category. They got worse
+  *with* it, not faster: L'Oréal Paris +0.4 points beyond the category's change, Maybelline +2.1.
+- Best big brand in 2022: **NIVEA** (−6.0 points vs the category). Furthest behind: **WAHL** (+10.8),
+  then NYX (+6.5) and Conair (+6.3). e.l.f., Philips and NIVEA *improved* faster than the category.
+- Most improved overall (≥ 1,000 reviews both years): Kopari −15.6, Clairol −13.2, No7 −11.7.
+  Fan favorites (lowest 2022 low-star share, ≥ 3,000 reviews): O'Keeffe's 8.9%, Boldify 9.3%, AVON 11.7%.
+- Big brands' complaints look different from the slipping brands': more smell / texture (25% vs 13% of
+  labeled low-star reviews) and irritation (11% vs 7%), less "not effective" (26% vs 40%), and smaller
+  shifts (at most ±18 points per brand vs ±36). Biggest: NIVEA smell / texture +18, Dove packaging +18,
+  L'Oréal "not effective" +16.
+- Checks: 379,300 reviews in Atlas = Spark's mart on all 20 brand-years; 1,000 labels, 0 failures.
+
 ## Finding 6: text search on every low-star review confirms the labels (query 05)
 
 Atlas Search over **all** 10,325 low-star reviews of the 11 brands in 2019 and 2022, not just the

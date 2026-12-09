@@ -16,6 +16,7 @@ Ran Dec 8, 2026 in 3.3 min: 190,711 documents (136.5 MB data, 65.3 MB on disk, 2
 indexes on the free M0 tier); MQL counts = DuckDB mart on all 140 brand-years.
 """
 import glob
+import hashlib
 import json
 import os
 import subprocess
@@ -26,11 +27,27 @@ import duckdb
 from pymongo import MongoClient
 from pymongo.operations import SearchIndexModel
 
-EXPECTED = 190_711
-BRANDS = ["btyms", "imethod", "eaone", "lke", "crystaldeodorant", "albabotanica", "hsi",
-          "vikingrevolution", "irishspring", "cleanclear", "tecunite"]
-SRC = "gs://adsp32030-amazon-reviews/exports/mongo_reviews"
-DST = "local/exports/mongo_reviews"
+# --group flagged (default, the run above) or famous (the 20 most-reviewed beauty brands of 2022, 2019 and 2022, from
+# `infra/submit.sh spark/export_mongo.py famous`). Each group has its own collection; the search
+# index has the same name, review_text, in both.
+GROUPS = {
+    "flagged": dict(expected=190_711, collection="reviews", export="mongo_reviews", years=None, sample=100,
+                    brands=["btyms", "imethod", "eaone", "lke", "crystaldeodorant", "albabotanica", "hsi",
+                            "vikingrevolution", "irishspring", "cleanclear", "tecunite"]),
+    # 10 well-known brands in full. The export (spark/export_mongo.py famous) holds the top 20 of 2022;
+    # all 20 needed ~520 MB on their own and hit the free tier's 512 MB quota (Atlas counts
+    # uncompressed data + indexes), so the loader keeps these 10 (~300 MB, ~470 MB in total).
+    "famous": dict(expected=379_300, collection="famous_reviews", export="mongo_famous", years=[2019, 2022], sample=100,
+                   brands=["loreal", "maybelline", "nyx", "revlon", "neutrogena", "dove", "elf", "cerave", "nivea", "wahl"]),
+}
+GROUP = sys.argv[sys.argv.index("--group") + 1] if "--group" in sys.argv else "flagged"
+CFG = GROUPS[GROUP]
+EXPECTED, BRANDS = CFG["expected"], CFG["brands"]
+SRC = "gs://adsp32030-amazon-reviews/exports/" + CFG["export"]
+DST = "local/exports/" + CFG["export"]
+
+
+QUOTA_GUARD_MB = 495    # stop inserting above this (the M0 free tier blocks all writes at 512 MB)
 
 
 def mongo_uri():
@@ -51,19 +68,26 @@ def download():
     return sorted(glob.glob(DST + "/part-*.json"))
 
 
+def in_sample(review_id, pct):
+    """Fixed sample: the same reviews on every run (first 8 hex digits of md5 of the review key)."""
+    return pct >= 100 or int(hashlib.md5(review_id.encode()).hexdigest()[:8], 16) % 100 < pct
+
+
 def read_docs(files):
     for f in files:
         for line in open(f, encoding="utf-8"):
             d = json.loads(line)
+            if d["brand_key"] not in BRANDS or not in_sample(d["_id"], CFG["sample"]):
+                continue
             d["review_ts"] = datetime.strptime(d["review_ts"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
             yield d
 
 
 def main():
     files = download()
-    n_lines = sum(1 for f in files for _ in open(f, encoding="utf-8"))
+    n_lines = sum(1 for f in files for line in open(f, encoding="utf-8") if json.loads(line)["brand_key"] in BRANDS)
     db = MongoClient(mongo_uri(), serverSelectionTimeoutMS=15000)["beauty"]
-    col = db["reviews"]
+    col = db[CFG["collection"]]
     col.drop()
 
     batch, n_inserted = [], 0
@@ -71,6 +95,12 @@ def main():
         batch.append(d)
         if len(batch) == 5000:
             n_inserted += len(col.insert_many(batch, ordered=False).inserted_ids); batch = []
+            if n_inserted % 50_000 == 0:          # quota guard: never let the free tier block writes again
+                st = db.command("dbStats")
+                used = (st["dataSize"] + st["indexSize"]) / 1e6
+                print(f"inserted {n_inserted:,}; cluster at {used:.0f} MB of 512", flush=True)
+                if used > QUOTA_GUARD_MB:
+                    print(f"STOPPED: over the {QUOTA_GUARD_MB} MB guard"); batch = []; break
     if batch:
         n_inserted += len(col.insert_many(batch, ordered=False).inserted_ids)
 
@@ -92,17 +122,31 @@ def main():
     keys = ", ".join(f"'{b}'" for b in BRANDS)
     sql = {(b, y): (n, low) for b, y, n, low in duckdb.sql(f"""
         SELECT brand_key, year, n_reviews, n_low_star FROM read_parquet('local/marts/brand_year_metrics/*.parquet')
-        WHERE category = 'Beauty_and_Personal_Care' AND brand_key IN ({keys})""").fetchall()}
-    diff = [k for k in set(mql) | set(sql) if mql.get(k) != sql.get(k)]
-
+        WHERE category = 'Beauty_and_Personal_Care' AND brand_key IN ({keys})
+          {f"AND year IN ({', '.join(map(str, CFG['years']))})" if CFG['years'] else ""}""").fetchall()}
+    # Expected from the file itself, with the same sample rule (an independent recount, not Atlas)
+    want = {}
+    for d in read_docs(files):
+        k = (d["brand_key"], d["year"]); n, low = want.get(k, (0, 0)); want[k] = (n + 1, low + d["low_star"])
+    n_sampled = sum(n for n, _ in want.values())
+    diff = [k for k in set(mql) | set(want) if mql.get(k) != want.get(k)]
     checks = [
-        ("export lines = expected 190,711", n_lines == EXPECTED, n_lines),
-        ("inserted = export lines", n_inserted == n_lines, n_inserted),
-        ("documents in beauty.reviews", n_docs == EXPECTED, n_docs),
-        ("MQL brand x year counts and low-star counts = DuckDB mart",
+        (f"export lines for these brands = expected {EXPECTED:,}", n_lines == EXPECTED, n_lines),
+        (f"inserted = reviews in the {CFG['sample']}% sample", n_inserted == n_sampled, f"{n_inserted:,} of {n_sampled:,}"),
+        (f"documents in beauty.{CFG['collection']}", n_docs == n_sampled, n_docs),
+        ("MQL brand x year counts and low-star counts = recount of the export",
          not diff, f"{len(mql)} brand-years, {len(diff)} differ {sorted(diff)[:5]}"),
     ]
-    stats = db.command("collStats", "reviews")
+    if CFG["sample"] >= 100:      # full load: Atlas must equal Spark's mart exactly
+        mart_diff = [k for k in set(mql) | set(sql) if mql.get(k) != sql.get(k)]
+        checks.append(("MQL brand x year counts and low-star counts = DuckDB mart", not mart_diff,
+                       f"{len(mart_diff)} differ"))
+    else:                         # sample: every low-star rate stays within 1.5 points of the full mart rate
+        gaps = {k: 100 * abs(mql[k][1] / mql[k][0] - sql[k][1] / sql[k][0]) for k in sql if k in mql}
+        worst = max(gaps, key=gaps.get)
+        checks.append((f"sample low-star rate within 1.5 pts of the full mart rate (all {len(gaps)} brand-years)",
+                       len(gaps) == len(sql) and gaps[worst] <= 1.5, f"worst {worst}: {gaps[worst]:.2f} pts"))
+    stats = db.command("collStats", CFG["collection"])
     print(f"collection size: {stats['size'] / 1e6:.1f} MB data, {stats['storageSize'] / 1e6:.1f} MB on disk, "
           f"{stats['totalIndexSize'] / 1e6:.1f} MB indexes")
     print("search index:", [(i["name"], i.get("status")) for i in col.list_search_indexes()])
