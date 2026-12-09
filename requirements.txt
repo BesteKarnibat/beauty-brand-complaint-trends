@@ -4,3 +4,4 @@ pandas>=2.0
 # pyspark==3.5.*
 pymongo>=4.10
 anthropic>=1.0
+google-cloud-pubsub>=2.20

@@ -131,11 +131,21 @@ Feedback from Prof. Barry, things to consider:
       `beauty.complaint_label`; Opus 5.5, effort low, one batch, 0 failures, $2.15.
 - [ ] Hand-check 150 labels: `mongo/hand_check.py --export` wrote `local/labels/hand_check.csv`.
 - [x] Query 04 (complaint mix): `mongo/q04_complaint_mix.py`. See Finding 5.
-- [ ] Query 07 (same number in SQL and MQL): the check in `mongo/load_reviews.py` already
-      matches 140 brand-years; turn it into a stand-alone query.
+- [x] Query 07 (Dec 8): `mongo/q07_sql_vs_mql.py`, query 02's headline for the 11 brands in MQL, SQL
+      (DuckDB on the export) and Spark's mart: 11 of 11 match to 1e-9.
 - [ ] Reviewer analysis in Spark (query 06).
 
 ### Week of Dec 7
 - [ ] Streamlit dashboard: brand vs category trend, complaint mix, example reviews.
-- [ ] Optional: replay 2023 reviews through Pub/Sub as a live feed.
+- [x] **Pub/Sub live feed (Dec 8), design B: Pub/Sub -> Atlas.** `mongo/stream_publish.py` replays
+      the 11 brands' 7,584 reviews from 2023 in time order to topic `reviews-live`;
+      `mongo/stream_subscribe.py` writes each to `beauty.live_reviews` and updates
+      `beauty.live_brand_stats` (running 2023 low-star rate next to 2022). Redeliveries are
+      ignored by _id. Full replay (7,584 at 50/s, 152 s): 7,584/7,584 in Atlas, lag median 4.0 s
+      (95th pct 11.7 s), 3/3 checks (count, MQL, DuckDB). First version wrote one message at a time,
+      managed ~25/s and fell ~50 s behind; it now writes and acks in half-second batches.
+      Live 2023 vs 2022: TecUnite 69.6% vs 63.4% (still worse); most others eased (BTYMS 28.2% vs 38.2%).
+      `infra/pubsub_create.sh` / `pubsub_delete.sh`.
+      Auth: uses the `gcloud` login token (`mongo/gcp_auth.py`); this Mac's ADC lacks rights.
+- [ ] Replay again during the recording (subscriber first, then publisher), then `infra/pubsub_delete.sh`.
 - [ ] Record the video, write the README results, zip the materials, submit early.
