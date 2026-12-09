@@ -1,106 +1,311 @@
 # Beauty Brand Complaint Trends
 
-**Which beauty brands are losing customers, and why?**
-
-Retail buyers and distributors decide which beauty brands to stock, reorder or promote.
-Large brands pay for review analytics; smaller buyers only see an average star rating,
-which hides a brand that is slowly getting worse.
-
-This project uses **50.2 million Amazon reviews (26.3 GiB)** to find brands whose share of
-1–2 star reviews is rising **faster than their category**, and then to explain *what*
-customers are complaining about.
+**Which beauty brands are getting worse faster than their category, and why?**
 
 > UChicago MS in Applied Data Science · ADSP 32030 Scalable Data Systems & AI Pipelines ·
-> Final project · Beste Karnibat
+> Final project · Beste Karnibat · December 2026
 
-## The key idea
+A running cloud pipeline over **50.2 million Amazon reviews (26.3 GiB)**: Spark on Google Cloud
+Dataproc builds a four-layer lake, DuckDB and MongoDB Atlas analyse it, Claude labels the
+complaints, Pub/Sub replays reviews as a live feed, and a Streamlit dashboard ties it together.
+Every result comes with a check: a second engine (Spark vs DuckDB, SQL vs MQL) or a known count.
 
-Low-star reviews rose about **6 points for everyone** from 2019 to 2022
-(Beauty & Personal Care 15.2% → 21.3%, Health & Household 13.5% → 19.8%).
-So a raw rise means little. Each brand is compared to its own category:
+---
 
-```
-rise above category = (brand 2022 − brand 2019) − (category 2022 − category 2019)
-```
+## 1. The problem
 
-## Architecture
+Retail buyers and distributors decide which beauty brands to stock, reorder and promote. Big
+retailers pay for review analytics; smaller buyers see an average star rating, which hides a
+brand that is slowly getting worse.
 
-```
-Hugging Face (6 JSONL files)
-   │  resumable curl on a VM
-   ▼
-Cloud Storage  gs://adsp32030-amazon-reviews   (one bucket, us-central1)
-   raw/        Bronze   26.3 GiB, as delivered
-   │  Spark on Dataproc
-   ▼
-   parquet/    Silver   typed, partitioned by category/year
-   ▼
-   (Gold)      star schema: fact_review + product/brand/date/category dims
-   ▼
-   marts/      Platinum brand × category × year rates, category baseline
-   │
-   ├──► DuckDB            analysis and "ask it twice" checks
-   ├──► MongoDB Atlas     review documents + Atlas Search          (next)
-   └──► Claude via MCP    complaint-type labels on a sample        (next)
-```
+The catch: **the whole category got worse at the same time.** From 2019 to 2022 the share of
+1–2 star reviews rose about 6 points in every category we looked at:
 
-## Data
-
-[Amazon Reviews 2023](https://amazon-reviews-2023.github.io/) (McAuley Lab, UC San Diego),
-three categories:
-
-| Category | Reviews | Products | Role |
+| Category | 2019 | 2022 | Change |
 |---|---|---|---|
-| Beauty_and_Personal_Care | 23,911,390 | 1,028,914 | Main category |
-| Health_and_Household | 25,631,345 | 797,563 | Baseline (beauty brands also sell here) |
-| All_Beauty | 701,528 | 112,590 | Test set and pipeline check |
+| Beauty & Personal Care | 15.2% | 21.2% | +6.0 pts |
+| Health & Household (baseline) | 13.5% | 19.7% | +6.2 pts |
+| All Beauty | 19.3% | 25.8% | +6.5 pts |
+
+So a brand whose low-star share rose 6 points did nothing special. The project asks three things:
+
+1. **Who is slipping?** Which brands' low-star share rose **faster than their category**?
+2. **Why?** What are their customers complaining about?
+3. **Did it matter?** Did those brands lose share afterwards? And are the reviews real, or driven by
+   a few heavy reviewers or bursts of suspicious 5-star reviews?
+
+## 2. How
+
+```
+rise above category = (brand 2022 − brand 2019) − (category 2022 − category 2019)     [points]
+```
+
+- **Find:** compute the low-star share for every brand × category × year in Spark, subtract the
+  category, rank (query 02), and look at every year 2015–2023 to see *when* each brand turned.
+- **Explain:** load the flagged brands' reviews into MongoDB Atlas, have Claude label 1–2 star
+  reviews with one of seven complaint types (query 04), and confirm with Atlas full-text search over
+  every low-star review (query 05).
+- **Close the loop:** check whether rising complaints were followed by losing share of reviews
+  (query 03), and whether the reviews are driven by power reviewers or 5-star bursts (query 06).
+- **Check everything twice:** Spark vs DuckDB, SQL vs MQL, Atlas Search vs regex, Spark vs a known count
+  (queries 01, 07 and the `check_*` files).
+
+## 3. Data sources
+
+[Amazon Reviews 2023](https://amazon-reviews-2023.github.io/) (McAuley Lab, UC San Diego), three
+category files of reviews plus product metadata, downloaded from the Hugging Face copy
+(`McAuley-Lab/Amazon-Reviews-2023`; the UCSD links return 404).
+
+| Category | Reviews (raw) | After dedupe | Products | Role |
+|---|---|---|---|---|
+| Beauty_and_Personal_Care | 23,911,390 | 23,668,855 | 1,028,914 | Main category |
+| Health_and_Household | 25,631,345 | 25,386,049 | 797,563 | Baseline |
+| All_Beauty | 701,528 | 694,252 | 112,590 | Test set and pipeline check |
+| **Total** | **50,244,263** | **49,749,156** | **1,939,067** | 26.3 GiB raw |
 
 **Right to use:** released for research; the lab assigns no formal license. Used here for
-non-commercial coursework. Data is **not** stored in this repo. Cite: Hou et al., 2024,
-*Bridging Language and Items for Retrieval and Recommendation*.
+non-commercial coursework. No review data is stored in this repo (only small aggregate CSVs).
+Cite: Hou et al., 2024, *Bridging Language and Items for Retrieval and Recommendation*.
 
-## Results so far
+Seven data traps were measured before any analysis (see [`docs/data_traps.md`](docs/data_traps.md)),
+for example: there is no review ID and 495,107 rows repeat the same user + product + time;
+51.6% of beauty reviews sit on a variant `asin`, so everything groups on `parent_asin`; the brand
+lives in two fields; and price is missing for 63% of products.
 
-See [`docs/results_so_far.md`](docs/results_so_far.md). Headline: after removing the
-category-wide rise, brands such as BTYMS (+20.4 pts), iMethod (+13.3) and several deodorant
-and body-care brands (Crystal, Viking Revolution, Irish Spring, Mitchum) got worse fastest.
+## 4. Architecture
+
+```
+ Hugging Face (6 JSONL files, 26.3 GiB)
+    │  resumable curl on a VM (Cloud Shell was too slow), then upload
+    ▼
+ Google Cloud Storage  gs://adsp32030-amazon-reviews   (one bucket, us-central1)
+    raw/       BRONZE    as delivered, never modified
+    │  Spark on Dataproc (1 master + 2 n2-standard-4; created per job, deleted after)
+    ▼
+    parquet/   SILVER    explicit schema, typed, partitioned by category/year
+    ▼
+    gold/      GOLD      star schema: fact_review (deduped) + dim_product / dim_brand / brand_alias /
+                         dim_category / dim_date
+    ▼
+    marts/     PLATINUM  brand × category × year metrics, reviewer metrics
+    results/             category baseline, reviewer tiers, every job's PASS/FAIL checks
+    exports/             review documents for Atlas
+    │
+    ├──► DuckDB (local)          analysis queries 01–03, 06 and the "ask it twice" checks
+    ├──► MongoDB Atlas (M0)      reviews of 21 brands + Atlas Search index      (queries 04, 05, 07)
+    │       ▲         ▲
+    │       │         └── Claude API (Opus 5.5, Message Batches): 2,100 complaint labels
+    │       └──────────── Pub/Sub topic reviews-live ← replay of 2023 reviews (live feed)
+    ▼
+ Streamlit dashboard  "Beauty Complaint Radar"  (reads DuckDB + Atlas; live tab refreshes every 2 s)
+```
+
+**Platforms used:** Google Cloud (Cloud Storage, Dataproc/Spark, Pub/Sub), MongoDB Atlas with
+Atlas Search, DuckDB, and the Claude API. **Big data:** 50.2M reviews processed on a multi-machine
+Spark cluster; the main jobs run in 2–9 minutes.
+
+## 5. Layers and data model
+
+| Layer | Where | What | Checks |
+|---|---|---|---|
+| Bronze | `raw/` | 3 review + 3 metadata JSONL files | sizes match Hugging Face; last line of each file is complete JSON |
+| Silver | `parquet/` | explicit schema (never inferred), ms → timestamp, partitioned by category/year | All_Beauty 701,528 rows = dataset site |
+| Gold | `gold/` | star schema below, duplicates removed, brand spellings merged | 495,107 duplicates removed = measured count; join keeps every row; 100% of reviews find a product |
+| Platinum | `marts/`, `results/` | brand × year metrics, category baseline, reviewer tiers | Spark = DuckDB on all 24 All_Beauty years; 21/21 and 8/8 job checks |
+
+**Star schema** (`spark/build_gold.py`, `spark/reviewers.py`):
+
+| Table | One row = | Notes |
+|---|---|---|
+| `fact_review` | one review (49,749,156) | key user + product + time; the copy with most helpful votes kept |
+| `dim_product` | one product (1,939,067) | `parent_asin`, brand, title, price |
+| `brand_alias` | one raw brand spelling | 51 spellings merged into the top 100 brands (L'Oréal Paris → L'Oréal, Norelco → Philips) |
+| `dim_brand`, `dim_category`, `dim_date` | brand / category / day | |
+| `brand_year_metrics` (mart) | brand × category × year | low-star rate, category rate, share of category reviews |
+| `brand_year_reviewers` (mart) | brand × year | power / one-time / repeat reviewer shares, 5-star burst share |
+
+**MongoDB Atlas** (`beauty` database, free M0 tier, ~479 of 512 MB used): `reviews` (190,711 reviews of
+the 11 slipping brands, all years), `famous_reviews` (379,300 reviews of 10 big brands, 2019 and 2022),
+`complaint_label` and `famous_complaint_label` (2,100 Claude labels), `live_reviews` and
+`live_brand_stats` (the Pub/Sub feed). Search index `review_text` on title and text.
+More detail: [`docs/data_model.md`](docs/data_model.md).
+
+## 6. Analysis: the queries
+
+| # | Query | Engine | Question | Answer |
+|---|---|---|---|---|
+| 01 | [`01_ask_twice_all_beauty.sql`](queries/01_ask_twice_all_beauty.sql) | DuckDB | Do DuckDB and Spark agree? | All 24 years match (694,252 reviews) |
+| 02 | [`02_rise_above_category.sql`](queries/02_rise_above_category.sql) | DuckDB | Who got worse faster than the category? | BTYMS +20.1, IMethod +13.4, EAONE +11.6 … (TecUnite +39.9) |
+| 03 | [`03_complaints_vs_share.sql`](queries/03_complaints_vs_share.sql) | DuckDB | Did rising complaints cost share? | Not in the same period; the year after, ~2× more share lost |
+| 04 | [`q04_complaint_mix.py`](mongo/q04_complaint_mix.py) | MQL | What were the complaints? | Formula change, packaging, "doesn't work" by brand |
+| 05 | [`q05_search_phrases.py`](mongo/q05_search_phrases.py) | Atlas Search | Same answer from every low-star review? | Yes, over 10,325 reviews |
+| 06 | [`06_reviewers.sql`](queries/06_reviewers.sql) | Spark + DuckDB | Who writes the reviews? Paid bursts? | Slipping brands' rise is real customers, not reviewer mix |
+| 07 | [`q07_sql_vs_mql.py`](mongo/q07_sql_vs_mql.py) | MQL + SQL + Spark | Same number in three engines? | 11 of 11 brands match to 1e-9 |
+
+Run a SQL query with `.venv/bin/python queries/run.py queries/<file>.sql` and a MongoDB one with
+`.venv/bin/python mongo/<file>.py`. More in [`queries/README.md`](queries/README.md).
+
+## 7. Findings
+
+Full tables and checks: [`docs/results_so_far.md`](docs/results_so_far.md).
+
+1. **Everything got worse.** Low-star share rose ~6 points in every category, 2019 → 2022.
+2. **A few brands got worse much faster.** Beyond the category's rise: TecUnite **+39.9** points,
+   BTYMS +20.1, IMethod +13.4, EAONE +11.6, CRYSTAL Deodorant and LKE +10.9, Alba Botanica +10.7,
+   HSI +10.4, Viking Revolution +10.3, Irish Spring +10.1, Clean & Clear +9.0 (query 02; removing
+   duplicates moved every rate by 0.5 points or less).
+3. **Three different reasons** (Claude labels on 1,100 low-star reviews, query 04):
+   - *"It doesn't work"* for nail and lash brands: TecUnite 38% → 74%, LKE 62% → 94% of low-star reviews.
+   - A **formula change** at Irish Spring (4% → 34%, "the recently revised Aloe Mist formula") and
+     Clean & Clear (0% → 18%).
+   - A **packaging** problem at Alba Botanica (14% → 46%): spray sunscreens that would not spray.
+   - Skin reactions went *down* (9% → 5%).
+4. **Search agrees** (query 05): over all 10,325 low-star reviews, "new formula" mentions at Irish Spring
+   rose 1.5 → 10.4 per 100 and sprayer complaints at Alba Botanica 5.5 → 31.2 per 100.
+5. **When they turned** (every year, 2015–2023): WAHL has been worse than its category every year since
+   at least 2015; NYX turned in 2020; Irish Spring was 10 points *better* than the category in 2021 and
+   worse in 2022, the year of the formula change.
+6. **Big brands mostly move with the category.** L'Oréal is only +0.4 points beyond it; NIVEA is the best
+   big brand (−6.0 points vs the category in 2022), WAHL the worst (+10.8). Their complaints lean to
+   smell/texture (25% vs 13%) and irritation (11% vs 7%).
+7. **It matters, a year later** (query 03, 259 brands): in the same period, complaint rise and share
+   change are unrelated (corr −0.006). In the year after, the brands whose complaints rose most lost
+   **about twice as much share** (−20% vs −10%; corr −0.17, p < 0.01). Real but small.
+8. **The rise is real customers, not reviewer mix** (query 06). The 100+ review crowd (4,994 people) is
+   80% unverified and gives low stars only 6.3% of the time, vs 23.1% for one-time reviewers, so losing
+   them raises a brand's low-star share. But every one of the 11 slipping brands rose **as much or more**
+   without power reviewers (TecUnite +45.9 → +47.7). Same-day 5-star bursts mostly disappeared
+   (27 brands over 1% in 2019, 7 in 2022) and do not predict slipping.
+9. **Live:** replaying the 11 brands' 7,584 reviews from 2023 through Pub/Sub, TecUnite kept getting worse
+   (69.6% low-star vs 63.4% in 2022) while most others eased.
+
+## 8. Conclusions (for a buyer)
+
+- **Judge a brand against its category, not against last year.** Almost every brand's low-star share
+  rose; measured against the category, only a short list stands out (11 brands rose 9–40 points faster).
+- **A rising complaint rate is an early warning, not a verdict.** It came *before* share loss, by about a
+  year, and explains only a small part of it (~3%).
+- **The reason decides the response.** A formula change (Irish Spring) or a broken sprayer (Alba
+  Botanica) is a specific, fixable problem worth raising with the brand; "it doesn't work" across
+  cheap nail and lash products (BTYMS, LKE, TecUnite) is a product-quality problem.
+- **Big names are mostly safe bets that track the category**, with exceptions worth watching
+  (WAHL, NYX) and some that beat it (NIVEA, Dove, CeraVe, e.l.f.).
+
+## 9. Checks: every number twice
+
+| What | First engine | Second engine / known count | Result |
+|---|---|---|---|
+| Raw row counts | Spark | dataset site (All_Beauty 701,528) | match |
+| Duplicates removed | Spark | measured earlier with a different method (495,107) | match |
+| Yearly counts and rates, All_Beauty | Spark | DuckDB, raw and deduped (queries 01, `check_dedupe`) | 24/24 years |
+| Share of category reviews | Spark mart | Spark SQL on the Gold tables | top 5 brands, 1e-12 |
+| Query 03 medians and correlations | DuckDB | plain Python | match |
+| Brand × year counts in Atlas | MQL | DuckDB on the Spark mart | 140 + 20 brand-years |
+| Query 02 headline, 11 brands | MQL | SQL and Spark (query 07) | 11/11, 1e-9 |
+| Complaint-phrase counts | Atlas Search | DuckDB regex on the same file | +6% / −1.5% (analyzer differences) |
+| 5-star burst reviews, All_Beauty | Spark | DuckDB (`check_reviewers`) | 184 = 184 |
+| Live feed counters | MQL | DuckDB on the export | 7,584, 11/11 brands |
+
+Checks also caught real bugs, which are written up in [`docs/PROGRESS.md`](docs/PROGRESS.md): the English
+analyzer dropping stop words ("not the same" matched every "same"), a download tool silently leaving a
+partial copy, old local files being counted twice, and the Atlas free tier blocking writes at 512 MB.
+
+## 10. Dashboard: Beauty Complaint Radar
+
+```bash
+.venv/bin/streamlit run dashboard/app.py
+```
+
+Nine tabs: **Overview** (categories over time, the fastest risers, leaderboards of glow-ups, fan
+favorites and the watch list) · **Big brands** (top 20 graded A–F against the category) · **Through the
+years** (heat strip of every brand's gap to the category, 2015–2023, with turning points) ·
+**Face-off** (2–3 brands side by side) · **Brand deep-dive** (when it broke, star mix, complaint mix,
+customer quotes, review search) · **Complaint map** (brands × complaint types) · **Did it matter?**
+(259-brand scatter) · **Guess the brand** (a game on real reviews) · **Live feed** (Pub/Sub, refreshes
+every 2 seconds). Colors were validated for color-blind readers; every chart has a table view.
+
+## 11. How to run
+
+Prerequisites: a GCP project and bucket (`infra/config.sh`), `gcloud` logged in, a MongoDB Atlas
+cluster with its URI in `.env` as `MONGODB_URI`, and `ant auth login` (or `ANTHROPIC_API_KEY`) for the
+labeling step.
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+source infra/config.sh
+bash infra/01_setup_gcp.sh                       # once: APIs, bucket, IAM
+# Bronze: run infra/02_download_to_gcs.sh on a VM (see the comments in the file)
+
+bash infra/cluster_create.sh                     # ~2 min; deletes itself after 1 h idle
+bash infra/submit.sh spark/to_parquet.py         # Bronze -> Silver            (~5 min)
+bash infra/submit.sh spark/build_gold.py         # Silver -> Gold -> Platinum  (~9 min)
+bash infra/submit.sh spark/reviewers.py          # reviewer marts              (~8 min)
+bash infra/submit.sh spark/export_mongo.py       # 11 slipping brands for Atlas
+bash infra/submit.sh spark/export_mongo.py famous  # big brands for Atlas
+bash infra/cluster_delete.sh                     # always; confirms 0 clusters, 0 VMs
+
+bash infra/fetch_local.sh                        # marts + results + checks -> local/
+.venv/bin/python queries/run.py queries/02_rise_above_category.sql
+
+.venv/bin/python mongo/load_reviews.py                     # -> Atlas beauty.reviews
+.venv/bin/python mongo/load_reviews.py --group famous      # -> beauty.famous_reviews
+.venv/bin/python mongo/label_complaints.py --test 10       # then --run, then --collect (costs ~$2)
+.venv/bin/python mongo/q04_complaint_mix.py
+
+bash infra/pubsub_create.sh                                # live feed; then, in two terminals:
+.venv/bin/python mongo/stream_subscribe.py --reset
+.venv/bin/python mongo/stream_publish.py --rate 50
+bash infra/pubsub_delete.sh
+
+.venv/bin/streamlit run dashboard/app.py
+```
+
+**Cost:** Dataproc only while a job runs (each cluster deleted afterwards), Atlas on the free tier,
+Pub/Sub inside its free tier, and about **$4.20** of Claude API calls in total (two labeling batches of
+1,100 and 1,000 reviews plus two 10-review tests).
+
+## 12. Using AI agents
+
+Claude Code (Opus) worked in this repo as a pair programmer: it wrote and ran the Spark jobs, the
+queries, the MongoDB and Pub/Sub scripts and the dashboard, under rules I set and reviewed.
+How it was controlled:
+
+- **[`CLAUDE.md`](CLAUDE.md)**: the repo rules it reads first. Never touch `raw/`; never commit data or
+  secrets; **ask before creating anything that costs money**; show the diff before running a job and the
+  output after; explain what crosses the Spark shuffle; always delete the Dataproc cluster and confirm;
+  give every new number a second-engine check.
+- **[`.claude/skills/`](.claude/skills/)**: step-by-step procedures it must follow.
+  `spark-dataproc-job` (create → submit → verify → delete, schema and partition rules, the checks every job
+  prints) and `review-complaint-labeling` (the seven labels, the sample, privacy: only title and text go
+  to the model, and the hand check).
+- **The Claude API itself** labels complaints: `claude-opus-5-5` at low effort with a JSON schema, sent as
+  Message Batches at half price, tested on 10 reviews and approved before each paid run.
+- **I approved every cost**: each Dataproc cluster, each labeling batch, the Pub/Sub topic, and the Atlas
+  loads.
+- **Every result was checked**, and the checks caught several of Claude's own mistakes (listed in
+  section 9).
+
+## 13. Limitations and future work
+
+- **Reviews stand in for sales.** "Share of reviews" is a proxy; Amazon sales data is not public.
+- **2023 is partial** (the data ends in September), so 2019 and 2022 are the headline years; the yearly
+  view shows *when*, the two-snapshot comparison measures *how much*.
+- **Atlas holds 21 brands**, because the free tier is 512 MB. The 10 big brands are loaded for 2019 and
+  2022 only.
+- **Claude labels are a sample** (50 per brand-year; one review = 2 points). A hand check of 150 labels
+  against my own reading is in progress (`mongo/hand_check.py`).
+- **Future work:** validate complaints against FDA cosmetic adverse-event reports; stream through Spark
+  Structured Streaming instead of directly into Atlas; add price tiers once price coverage improves.
 
 ## Repo layout
 
 | Path | What it is |
 |---|---|
-| `infra/` | GCP setup, download, cluster create/submit/delete scripts |
-| `spark/` | Spark jobs run on Dataproc |
-| `queries/` | DuckDB queries (the "meaty queries"), with a runner |
-| `results/` | Small aggregate CSVs from Spark (no raw data) |
-| `docs/` | Progress log, data model, data traps, results, check-in deck |
-| `CLAUDE.md` | Rules for Claude Code in this repo |
-| `.claude/skills/` | Skills that control how Claude runs jobs and labels reviews |
-
-## How to run
-
-```bash
-source infra/config.sh
-bash infra/01_setup_gcp.sh          # once: APIs, bucket, IAM
-# Bronze: run infra/02_download_to_gcs.sh on a VM (see the comments in the file)
-bash infra/cluster_create.sh
-bash infra/submit.sh spark/to_parquet.py     # Bronze -> Silver
-bash infra/submit.sh spark/eda_metrics.py    # Gold (in memory) -> Platinum
-bash infra/submit.sh spark/eda_traps.py      # data-quality measurements
-bash infra/cluster_delete.sh                 # always
-bash infra/fetch_local.sh                    # small outputs -> local/
-pip install -r requirements.txt
-python queries/run.py queries/02_rise_above_category.sql
-```
-
-## Status
-
-See [`docs/PROGRESS.md`](docs/PROGRESS.md) for what is done, what went wrong and how it was
-fixed, and the plan to December 11.
-
-## Using AI agents
-
-Claude (chat, then Claude Code) helped design the pipeline, write the Spark jobs and build
-the check-in deck. The rules it follows are in [`CLAUDE.md`](CLAUDE.md) and
-[`.claude/skills/`](.claude/skills/). I reviewed and ran every job myself; every number
-here was checked against an independent count or a second engine.
+| [`infra/`](infra/) | GCP setup, download, Dataproc and Pub/Sub create/submit/delete scripts |
+| [`spark/`](spark/) | Spark jobs (Bronze → Silver → Gold → Platinum, reviewers, Atlas exports) |
+| [`queries/`](queries/) | DuckDB queries 01–03, 06 and the cross-checks, with a runner |
+| [`mongo/`](mongo/) | Atlas loaders, Claude labeling, queries 04, 05, 07, the Pub/Sub feed |
+| [`dashboard/`](dashboard/) | The Streamlit dashboard |
+| [`results/`](results/) | Small aggregate CSVs (no review data) |
+| [`docs/`](docs/) | Progress log, data model, data traps, findings, check-in deck |
+| [`CLAUDE.md`](CLAUDE.md), [`.claude/skills/`](.claude/skills/) | Rules and procedures for the AI agent |

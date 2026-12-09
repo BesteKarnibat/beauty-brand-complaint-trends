@@ -1,7 +1,8 @@
 # Results so far
 
-All numbers are **before deduplication** (~1% of rows are repeats; expected to change
-results very little, to be confirmed by a rerun).
+Findings 1–3 were first measured **before deduplication**; the rerun on the clean data moved every
+rate by 0.5 points or less (see "After dedupe" under Finding 2). Findings 4–9 use the clean data.
+The README has the final, clean numbers.
 
 ## Data size
 

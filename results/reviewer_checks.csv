@@ -1,0 +1,9 @@
+check,status,detail
+"tier table reviews = fact_review rows, All_Beauty",PASS,694252
+"tier table reviews = fact_review rows, Beauty_and_Personal_Care",PASS,23668855
+"tier table reviews = fact_review rows, Health_and_Household",PASS,25386049
+review shares add up to 1 in every category,PASS,"{'All_Beauty': 1.0, 'Beauty_and_Personal_Care': 1.0, 'Health_and_Household': 1.0}"
+brand-year review counts = brand_year_metrics (Spark mart),PASS,"35,284 brand-years, 0 differ"
+"all shares within [0, 1]",PASS,"{'power_share_min': 0.0, 'burst_share_min': 0.0, 'repeat_share_min': 0.0, 'power_share_max': 1.0, 'burst_share_max': 0.6674057649667405, 'repeat_share_max': 0.7886524822695036}"
+burst product-days found (info),PASS,26870
+All_Beauty reviews in bursts = 184 (DuckDB on the local Gold copy),PASS,184

@@ -1,0 +1,22 @@
+check,status,detail
+silver rows All_Beauty,PASS,701528
+dupes removed All_Beauty,PASS,7276 (known 7276)
+silver rows Beauty_and_Personal_Care,PASS,23911390
+dupes removed Beauty_and_Personal_Care,PASS,242535 (known 242535)
+silver rows Health_and_Household,PASS,25631345
+dupes removed Health_and_Household,PASS,245296 (known 245296)
+fact_review rows,PASS,49749156
+dupe keys whose copies have different ratings (info),PASS,4
+silver products,PASS,1939067
+dim_product rows after dedupe on parent_asin (info),PASS,1939067
+no fan-out in product join,PASS,49749156
+share of reviews with product info,PASS,1.0
+category_year: pre-aggregate = direct from fact,PASS,[]
+Beauty low-star 2019 near 0.15228 (pre-dedupe),PASS,0.15215
+Beauty low-star 2022 near 0.21277 (pre-dedupe),PASS,0.21243
+TecUnite 2019 near 17.3%,PASS,0.17490118577075098
+TecUnite 2022 near 63.4%,PASS,0.6342685370741483
+sum of brand shares per category-year <= 1,PASS,1.0
+"share_of_category: mart = Spark SQL on Gold (top 5 brands, Beauty 2022)",PASS,"{'loreal': 0.011479, 'revlon': 0.010207, 'maybelline': 0.008552, 'conair': 0.006656, 'neutrogena': 0.005827}"
+brand_year_metrics files <= 4,PASS,4
+brand_norm spellings merged into a top-100 brand (info),PASS,51

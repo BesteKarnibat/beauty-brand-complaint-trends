@@ -5,9 +5,9 @@
 | Layer | What happens | Where it lives | Checks |
 |---|---|---|---|
 | Bronze | Raw JSONL from Hugging Face, never edited | `raw/reviews/`, `raw/meta/` (26.3 GiB) | File sizes match Hugging Face; last line of each file is complete JSON |
-| Silver | Explicit schema; ms → timestamp; only needed product fields; partitioned by category and year | `parquet/reviews/`, `parquet/meta/` | All_Beauty 701,528 rows = dataset site; every product in exactly one category. **To do:** dedupe |
-| Gold | Star schema | joined inside `eda_metrics.py` (**to be saved**) | Join keeps 701,528 rows (no fan-out); 100% of reviews find a product; 97.96% find a brand |
-| Platinum | Low-star rate per brand × category × year; category baseline | `marts/brand_year_metrics/`, `results/category_year/` | Spark = DuckDB on all 24 years |
+| Silver | Explicit schema; ms → timestamp; only needed product fields; partitioned by category and year | `parquet/reviews/`, `parquet/meta/` | All_Beauty 701,528 rows = dataset site; every product in exactly one category |
+| Gold | Star schema, duplicates removed, brand spellings merged (`spark/build_gold.py`) | `gold/` | 495,107 duplicates removed = measured count; join keeps every row; 100% of reviews find a product |
+| Platinum | Brand × category × year metrics, category baseline, reviewer metrics (`build_gold.py`, `reviewers.py`) | `marts/`, `results/` | Spark = DuckDB on all 24 All_Beauty years; every job prints PASS/FAIL checks |
 
 All in one bucket (`gs://adsp32030-amazon-reviews`), one region (`us-central1`).
 
@@ -15,13 +15,14 @@ All in one bucket (`gs://adsp32030-amazon-reviews`), one region (`us-central1`).
 
 | Table | One row = | Key | Joins to | Status |
 |---|---|---|---|---|
-| fact_review | one review (50.2M) | user_id + parent_asin + timestamp | dim_product, dim_date, dim_category | Built (Silver) |
-| dim_product | one product | parent_asin | brand_alias | Built (Silver) |
-| brand_alias | one raw brand spelling | brand_raw | dim_brand | Planned |
-| dim_brand | one cleaned brand | brand_sk (hash of brand_key) | parent company, price tier | Planned |
-| dim_date | one day | review_date | year, month | Built as columns |
-| dim_category | one category file | category | beauty or baseline | Built as a column |
-| complaint_label | one sampled review | review key (MongoDB) | fact_review | Planned |
+| fact_review | one review (49,749,156 after dedupe) | user_id + parent_asin + timestamp | dim_product, dim_date, dim_category | Built (Gold) |
+| dim_product | one product (1,939,067) | parent_asin | brand_alias | Built (Gold) |
+| brand_alias | one raw brand spelling | brand_raw | dim_brand | Built: 51 spellings merged into the top 100 brands |
+| dim_brand | one cleaned brand | brand_sk (hash of brand_key) | (parent company, price tier: future work) | Built |
+| dim_date | one day | review_date | year, month | Built (Gold) |
+| dim_category | one category file | category | beauty or baseline | Built (Gold) |
+| complaint_label | one labeled review (Claude) | review key (MongoDB) | fact_review | Built: 1,100 + 1,000 in Atlas |
+| brand_year_reviewers | brand × year | brand_key + year | brand_year_metrics | Built (`spark/reviewers.py`) |
 | brand_year_metrics | brand × category × year | brand_key + category + year | category_year | Built |
 | category_year | category × year | category + year | brand_year_metrics | Built |
 

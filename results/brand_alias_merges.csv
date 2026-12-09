@@ -1,0 +1,52 @@
+brand_key,brand_norm,alias_rule,n_reviews,brand_raw_example
+andis,andispro,suffix:pro,5,ANDISPRO
+ardell,ardellprofessional,suffix:professional,65,Ardell Professional
+arishine,arishinebeauty,suffix:beauty,2622,Arishine Beauty
+avon,avonmens,suffix:mens,7,Avon mens
+braun,brauninc,suffix:inc,2,"Braun, Inc."
+burtsbees,burtsbeesinc,suffix:inc,1,"Burt's Bees, Inc."
+clinique,cliniquecosmetics,suffix:cosmetics,4,Clinique-Cosmetics
+dial,dialskincare,suffix:skincare,29,Dial Skin Care
+elf,elfcosmetics,suffix:cosmetics,887,elf cosmetics
+elf,elfstore,suffix:store,11,Elfstore
+essence,essencecosmetics,top100_suffix:cosmetics,49319,essence cosmetics
+essence,essenceskincare,suffix:skincare,1,ESSENCE SKINCARE
+garnier,garnierskincare,suffix:skincare,8,Garnier SkinCare
+garnier,garnierinc,suffix:inc,1,"GARNIER, INC. *****"
+hsi,hsiprofessional,top100_suffix:professional,45055,HSI PROFESSIONAL
+itsa10,itsa10haircare,top100_suffix:haircare,30883,It's a 10 Haircare
+kiss,kissnewyork,suffix:newyork,299,キスニューヨーク (KISS NEW YORK)
+kiss,kissbeauty,suffix:beauty,153,kissbeauty
+kiss,kissinc,suffix:inc,13,Kissinc
+kiss,kissnewyorkprofessional,suffix:newyork,1,Kiss New York Professional
+lamora,lamorabeauty,suffix:beauty,1,Lamora Beauty
+loreal,lorealparis,manual,273250,L’Oréal Paris
+loreal,lorealpariscosmetic,suffix:paris,61,L'Oréal Paris Cosmetic
+loreal,lorealparisskincare,suffix:paris,44,L'Oreal Paris Skincare
+loreal,lorealparishaircare,suffix:paris,31,L'Oreal Paris Hair Care
+lorealprofessionnel,lorealprofessionnelparis,manual,1753,L'Oréal Professionnel Paris
+maybelline,maybellinenewyork,top100_suffix:newyork,202863,Maybelline New York
+maybelline,maybellinemakeup,suffix:makeup,5,Maybelline Makeup
+milani,milanicosmetics,suffix:cosmetics,2,MILANI COSMETICS
+nivea,niveamen,suffix:men,18883,Nivea Men
+nivea,niveaformen,suffix:formen,52,Nivea for Men
+now,nowbeauty,suffix:beauty,76,NOW BEAUTY
+nyx,nyxprofessionalmakeup,top100_suffix:professional,131331,NYX Professional Makeup
+nyx,nyxcosmetics,suffix:cosmetics,8,Nyx_cosmetics
+nyx,nyxmakeup,suffix:makeup,6,NYX Makeup
+nyx,nyxprofessional,suffix:professional,3,NYX Professional
+philips,philipsnorelco,manual,56799,Philips Norelco
+philips,norelco,manual,3152,norelco
+philips,philipsbeauty,suffix:beauty,234,Philips Beauty
+philips,norelcosmarttouchxlhq9100,manual,17,Norelco SmartTouch-XL HQ9100
+philips,norelcosmarttouchxlhq9170,manual,4,Norelco SmartTouch-XL HQ9170
+philips,norelcosmarttouchxlhq9190,manual,4,Norelco SmartTouch-XL HQ9190
+philips,norelcosmarttouchxlhq9171,manual,2,Norelco SmartTouch-XL HQ9171
+philips,philipsnorelcoarbrend,manual,2,Philips Norelco ARBrend
+physiciansformula,physiciansformulainc,suffix:inc,5,"Physician's Formula, Inc."
+revlon,revlonprofessional,suffix:professional,6,Revlon Professional
+revlon,revloninc,suffix:inc,1,REVLON INC
+tigi,tigicosmetics,suffix:cosmetics,42,TIGI Cosmetics
+vaseline,vaselinemen,suffix:men,29,Vaseline Men
+wahl,wahlprofessional,suffix:professional,21960,Wahl Professional
+wetnwild,wetnwildbeauty,suffix:beauty,126,Wet n Wild Beauty
