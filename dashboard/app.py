@@ -5,7 +5,8 @@ Run (repo root, after infra/fetch_local.sh):
 
 Tabs, in story order: Overview · Big brands · Through the years · Brand deep-dive · Complaint map ·
 Did it matter? (incl. who writes the reviews) · Live feed · Face-off · Guess the brand.
-One filter in the sidebar (brand group and brand) drives Through the years, Brand deep-dive and Complaint map.
+Through the years, Brand deep-dive and Complaint map each have a filter bar (brand group, and brand on the
+deep-dive); the three stay in sync.
 Reads:
   - DuckDB on the Platinum layer (marts/, results/) and the query files in queries/: local copies by
     default, or straight from GCS when DATA_ROOT=gs://adsp32030-amazon-reviews (Cloud Run)
@@ -57,9 +58,9 @@ st.markdown("""
 html, body, [class*="css"], .stMarkdown, p, li, label { font-family: 'Inter', sans-serif; }
 .stApp { background: #f5f7fa; }
 h1, h2, h3 { font-family: 'Playfair Display', serif !important; letter-spacing: -0.01em; color: #191919; }
-.block-container { padding-top: 1.2rem; max-width: 1320px; }
+.block-container { padding-top: 3.6rem; max-width: 1320px; }   /* clears Streamlit's top toolbar */
 .topbar { display:flex; align-items:baseline; gap:14px; margin: 0 0 6px; }
-.topbar .t { font-family:'Playfair Display',serif; font-size:24px; font-weight:700; color:#191919; }
+.topbar .t { font-family:'Playfair Display',serif; font-size:24px; font-weight:700; color:#191919; white-space:nowrap; }
 .topbar .s { color:#5b6576; font-size:13.5px; }
 .hero { background: linear-gradient(120deg, #e8f1fd 0%, #eef0fb 60%, #f3eefb 100%);
         border-radius: 18px; padding: 18px 26px 16px; margin: 4px 0 14px; border: 1px solid rgba(11,11,11,0.06); }
@@ -84,7 +85,6 @@ h1, h2, h3 { font-family: 'Playfair Display', serif !important; letter-spacing: 
 .quote .tag { display:inline-block; font-size: 11.5px; color:#1b64be; background:#e8f1fd; border-radius: 999px; padding: 1px 9px; margin-top: 8px; }
 div[data-testid="stVerticalBlockBorderWrapper"] { background: #fff; border-radius: 16px !important; }
 button[data-baseweb="tab"] p { font-size: 14.5px; font-weight: 600; }
-section[data-testid="stSidebar"] { background: #ffffff; border-right: 1px solid rgba(11,11,11,.06); }
 .lb { background:#fff; border-radius:14px; padding:12px 16px; border:1px solid rgba(11,11,11,.07); height:100%; }
 .lb h4 { font-family:'Playfair Display',serif; margin:0 0 2px; font-size:18px; }
 .lb .s { color:#5b6576; font-size:12.5px; margin-bottom:6px; }
@@ -423,21 +423,50 @@ GROUP_LABELS = {"flagged": "11 slipping brands", "famous": "10 big brands"}
 beauty = cy[cy.category == CAT].set_index("year").low_star_rate
 c19, c22 = beauty[2019], beauty[2022]
 
-# ------------------------------------------------------------------ one filter for the whole report
-with st.sidebar:
-    st.markdown('<div class="card-title">Filters</div>', unsafe_allow_html=True)
-    GROUP = st.radio("Brand group", ["flagged"] + (["famous"] if famous else []), format_func=GROUP_LABELS.get,
-                     help="Slipping = the 11 brands whose complaints rose fastest vs the category. "
-                          "Big = 10 well-known brands (2019 and 2022 in Atlas).")
-    POOL = names if GROUP == "flagged" else famous
-    first = "Irish Spring" if GROUP == "flagged" else "L’Oréal Paris"
-    BRAND = st.selectbox("Brand", list(POOL), index=list(POOL).index(first) if first in POOL else 0, key=f"brand_{GROUP}")
-    BK = POOL[BRAND]
-    st.caption("Used by **Through the years**, **Brand deep-dive** and **Complaint map**.")
-    st.divider()
-    st.caption(f"Amazon Reviews 2023 (McAuley Lab) · {h.reviews / 1e6:.1f}M reviews after dedupe · Spark on Dataproc → "
-               "GCS → DuckDB · MongoDB Atlas + Search · Claude labels · Pub/Sub · Cloud Run")
-    st.caption("[Code and README on GitHub](https://github.com/BesteKarnibat/beauty-brand-complaint-trends)")
+# ------------------------------------------------------------------ filters (only on the tabs that use them)
+# Through the years, Brand deep-dive and Complaint map each show a small filter bar. They share one state:
+# changing the group or brand in one tab updates the others (each widget has its own key; a callback copies
+# the new value into the shared keys and into the other tabs' widgets).
+ss = st.session_state
+GROUP_OPTS = ["flagged"] + (["famous"] if famous else [])
+DEFAULT_BRAND = {"flagged": "Irish Spring", "famous": "L’Oréal Paris"}
+ss.setdefault("f_group", "flagged")
+ss.setdefault("f_brand", DEFAULT_BRAND["flagged"])
+FILTER_TABS = ["years", "dd", "why"]
+
+
+def _sync_group(src):
+    g = ss[f"grp_{src}"] or ss.f_group
+    ss.f_group = g
+    pool = names if g == "flagged" else famous
+    if ss.f_brand not in pool:
+        ss.f_brand = DEFAULT_BRAND[g] if DEFAULT_BRAND[g] in pool else next(iter(pool))
+    for t in FILTER_TABS:
+        ss[f"grp_{t}"] = g
+    ss["brand_dd"] = ss.f_brand
+
+
+def _sync_brand():
+    ss.f_brand = ss["brand_dd"]
+
+
+def filter_bar(tab, with_brand=False):
+    """Group (and brand) controls for one tab; returns (group, pool, brand, brand_key)."""
+    ss.setdefault(f"grp_{tab}", ss.f_group)
+    c1, c2, _ = st.columns([1.9, 1.7, 1.4]) if with_brand else (st.columns([1.9, 3.1])[0], None, None)
+    with c1:
+        st.segmented_control("Brand group", GROUP_OPTS, key=f"grp_{tab}", format_func=GROUP_LABELS.get,
+                             on_change=_sync_group, args=(tab,))
+    g = ss.f_group
+    pool = names if g == "flagged" else famous
+    if not with_brand:
+        return g, pool, None, None
+    if ss.get("brand_dd") not in pool:
+        ss["brand_dd"] = ss.f_brand if ss.f_brand in pool else next(iter(pool))
+    with c2:
+        st.selectbox("Brand", list(pool), key="brand_dd", on_change=_sync_brand)
+    return g, pool, ss["brand_dd"], pool[ss["brand_dd"]]
+
 
 st.markdown(f'<div class="topbar"><span class="t">Beauty Complaint Radar</span>'
             f'<span class="s">Which beauty brands are getting worse faster than their category, and why? · '
@@ -590,8 +619,9 @@ with t_famous:
                 {"r19": "{:.1%}", "r22": "{:.1%}", "vs_cat22": "{:+.1f}", "rise": "{:+.1f}", "avg22": "{:.2f}", "n22": "{:,}"}),
                 hide_index=True, use_container_width=True)
 
-# ================================================================== THROUGH THE YEARS (sidebar group)
+# ================================================================== THROUGH THE YEARS (filter bar: group)
 with t_years:
+    GROUP, POOL, _, _ = filter_bar("years")
     keys = tuple(POOL.values())
     gp = brand_gaps(keys)
     gp["brand"] = gp.brand_key.map(lambda k: key_to_name.get(k, k))
@@ -605,7 +635,7 @@ with t_years:
     never = sorted(b for b, y in tps.items() if y is None)
 
     k = st.columns(4)
-    kpi(k[0], f"{len(keys)}", GROUP_LABELS[GROUP], "change the group in the sidebar")
+    kpi(k[0], f"{len(keys)}", GROUP_LABELS[GROUP], "change the group above")
     kpi(k[1], f"{len(slipped)}", "stayed worse than the category", "since before 2022")
     kpi(k[2], f"{len(just_now)}", "turned worse in 2022", ", ".join(just_now[:3]) or "none")
     kpi(k[3], f"{len(never)}", "better than the category in 2022", ", ".join(never[:3]) or "none")
@@ -639,9 +669,9 @@ with t_years:
             st.dataframe(gp.pivot(index="brand", columns="year", values="gap").reindex(order).round(1),
                          use_container_width=True)
 
-# ================================================================== BRAND DEEP-DIVE (sidebar brand)
+# ================================================================== BRAND DEEP-DIVE (filter bar: group + brand)
 with t_brand:
-    grp, bname, bk = GROUP, BRAND, BK
+    grp, _, bname, bk = filter_bar("dd", with_brand=True)
     by = brand_years(bk).set_index("year")
     mix = mix_all(grp)
     bm = mix[mix.brand_key == bk]
@@ -744,9 +774,9 @@ with t_brand:
             hc[i % 2].markdown(f'<div class="quote" style="margin-bottom:8px"><span class="stars">{star_str(hit["rating"])}</span> '
                                f'<b>{hit.get("title") or ""}</b><br>{snip}</div>', unsafe_allow_html=True)
 
-# ================================================================== COMPLAINT MAP (sidebar group)
+# ================================================================== COMPLAINT MAP (filter bar: group)
 with t_why:
-    wgrp = GROUP
+    wgrp, _, _, _ = filter_bar("why")
     mix = mix_all(wgrp)
     w = mix.pivot_table(index=["brand_key", "complaint"], columns="year", values="share").reset_index()
     w.columns = ["brand_key", "complaint", "s2019", "s2022"]
@@ -1088,5 +1118,7 @@ with t_game:
                "1, 2 and 5 stars, 70–420 characters. The three choices always come from the same group.")
 
 
-st.caption("Repo: github.com/BesteKarnibat/beauty-brand-complaint-trends · Every number has a second-engine check in the "
-           "repo (Spark vs DuckDB, SQL vs MQL, Atlas Search vs regex).")
+st.caption(f"Amazon Reviews 2023 (McAuley Lab) · {h.reviews / 1e6:.1f}M reviews after dedupe · Spark on Dataproc → GCS → "
+           "DuckDB · MongoDB Atlas + Search · Claude labels · Pub/Sub · Cloud Run · "
+           "[Code and README on GitHub](https://github.com/BesteKarnibat/beauty-brand-complaint-trends) · "
+           "Every number has a second-engine check in the repo.")

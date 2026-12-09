@@ -186,8 +186,9 @@ Feedback from Prof. Barry, things to consider:
       0.0.0.0/0 because Cloud Run has no fixed IP. Issues: Cloud Build needed `roles/cloudbuild.builds.builder`
       on the compute service account (granted by the owner); Atlas refused the TLS handshake until the IP
       list was opened; query 02 had tied rows in a different order on GCS, so it now breaks ties by brand.
-- [x] **Dashboard review and redesign (Dec 9):** tabs in story order without emoji; one sidebar filter
-      (brand group + brand) drives Through the years, Brand deep-dive and Complaint map; compact hero on the
+- [x] **Dashboard review and redesign (Dec 9):** tabs in story order without emoji; one filter
+      bar (brand group + brand), shown only on Through the years, Brand deep-dive and Complaint map and kept in
+      sync (first a sidebar, moved after feedback); title clears Streamlit's toolbar; compact hero on the
       Overview only; KPI cards with sans-serif numbers and a context line each ("259 brands with enough data"
       replaces the vanity "123K brands"); neutral page with blue-tinted accents; shorter insights; a loading
       message for cold starts. Cut: year-over-year bars, star-mix chart, "all brands together". Merged the Big

@@ -224,7 +224,8 @@ through `gcsfs` with the service account), so the same query files run locally a
 identical results. Atlas is reached as a **read-only** user whose URI lives in Secret Manager
 (`infra/dashboard_secret.sh`). Locally: `.venv/bin/streamlit run dashboard/app.py`.
 
-Tabs in story order, with one filter in the sidebar (brand group and brand): **Overview** (categories
+Tabs in story order; the three tabs that need it have a filter bar (brand group, plus brand on the
+deep-dive), kept in sync: **Overview** (categories
 over time, the fastest risers, leaderboards) · **Big brands** (top 20 report card: points vs the
 category, grade, trend) · **Through the years** (heat strip 2015–2023 with turning points) · **Brand
 deep-dive** (when it broke, complaint mix, customer quotes, review search) · **Complaint map** (brands ×
