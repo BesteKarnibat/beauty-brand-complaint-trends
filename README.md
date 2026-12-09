@@ -52,6 +52,23 @@ rise above category = (brand 2022 − brand 2019) − (category 2022 − categor
 - **Check everything twice:** Spark vs DuckDB, SQL vs MQL, Atlas Search vs regex, Spark vs a known count
   (queries 01, 07 and the `check_*` files).
 
+### The choices, and why
+
+Each choice is applied everywhere in the project; the numbers come from the data itself. The dashboard's
+Overview shows the same table under "How we chose".
+
+| Choice | Why |
+|---|---|
+| Measure each brand **against its category** | The whole category rose 6.0 pts from 2019 to 2022; without this, nearly every brand looks worse. |
+| **1–2 stars** = a complaint | Clear dissatisfaction; 3 stars is mixed. Claude's labels then say *what* the complaint was. |
+| Compare **2019 with 2022** | 2019 is the last full year before COVID: Beauty reviews jumped from 2.6M (2019) to 3.5M (2020), +37%. 2022 is the latest full year (2023 ends in September). The yearly heat strip covers 2015–2023 to show *when* brands turned. |
+| **≥ 1,000 reviews** in both years | At 1,000 reviews a brand's low-star share is accurate to about ±2.5 pts (95%); at 100 reviews ±7.8. The risers moved 9–40 pts, so 1,000 keeps them clearly real. |
+| → **259 of 122,888 brands** | 104,596 brands (85%) have fewer than 100 reviews in all years combined; 21,866 were reviewed in both years, 2,392 have ≥ 100 in both, 259 have ≥ 1,000 in both. Those 259 still write **28% of 2022 reviews**. |
+| **11 slipping brands** | The top 10 risers beyond the category, plus TecUnite (+39.9 pts, 998 reviews in 2022, just under the cutoff). |
+| **10 big brands** in Atlas | Well-known names across makeup, skin, hair and tools; more did not fit the free 512 MB tier. |
+| **50 Claude labels** per brand and year | About ±11 pts, so complaint shifts under ~15 pts are treated as noise; ~$2 per 1,000 labels. |
+| **Clean data first** | 495K duplicate reviews removed; products grouped by parent (not size or color); 51 brand spellings merged. |
+
 ## 3. Data sources
 
 [Amazon Reviews 2023](https://amazon-reviews-2023.github.io/) (McAuley Lab, UC San Diego), three

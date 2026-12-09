@@ -311,6 +311,23 @@ def monthly(brand_key, group="flagged"):
 
 
 @st.cache_data(ttl=3600)
+def brand_funnel():
+    """How 123K beauty brands become the 259 compared, and how much of the reviews those 259 cover."""
+    return sql(f"""
+        WITH y AS (SELECT brand_key, MAX(n_reviews) FILTER (WHERE year = 2019) AS n19,
+                          MAX(n_reviews) FILTER (WHERE year = 2022) AS n22, SUM(n_reviews) AS n_all
+                   FROM read_parquet('local/marts/brand_year_metrics/*.parquet')
+                   WHERE category = '{CAT}' GROUP BY 1)
+        SELECT COUNT(*) AS all_brands,
+               COUNT(*) FILTER (WHERE n_all < 100) AS under_100_ever,
+               COUNT(*) FILTER (WHERE n19 IS NOT NULL AND n22 IS NOT NULL) AS both_years,
+               COUNT(*) FILTER (WHERE n19 >= 100 AND n22 >= 100) AS both_100,
+               COUNT(*) FILTER (WHERE n19 >= 1000 AND n22 >= 1000) AS both_1000,
+               SUM(n22) FILTER (WHERE n19 >= 1000 AND n22 >= 1000) / SUM(n22) AS share_2022_reviews
+        FROM y""").iloc[0]
+
+
+@st.cache_data(ttl=3600)
 def reviewer_tiers():
     """results/reviewer_tiers from spark/reviewers.py: reviewers grouped by how many reviews they wrote."""
     df = sql(f"SELECT * FROM read_csv_auto('local/results/reviewer_tiers/*.csv') WHERE category = '{CAT}'")
@@ -491,7 +508,9 @@ with t_over:
 
     k = st.columns(5)
     kpi(k[0], f"{h.reviews / 1e6:.1f}M", "reviews analysed", "after removing 495K duplicates")
-    kpi(k[1], f"{len(bt)}", "brands with enough data", "≥ 1,000 reviews in 2019 and 2022")
+    fn = brand_funnel()
+    kpi(k[1], f"{len(bt)} of {fn.all_brands / 1e3:.0f}K", "brands with enough data",
+        f"≥ 1,000 reviews in 2019 and 2022 · {100 * fn.share_2022_reviews:.0f}% of 2022 reviews")
     kpi(k[2], f"{100 * c22:.1f}%", "of 2022 beauty reviews are 1–2 stars", delta=100 * (c22 - c19))
     kpi(k[3], "11", "brands flagged", "rose 9–40 pts faster than the category")
     kpi(k[4], "2×", "more share lost the year after", "by the biggest risers (−20% vs −10%)")
@@ -571,6 +590,55 @@ with t_over:
     board(l2, "Fan favorites", "Lowest 1–2 star share in 2022 (≥ 3,000 reviews)",
           bt[bt.n22 >= 3000].nsmallest(5, "r22"), "r22", lambda v: f"{100 * v:.1f}%")
     board(l3, "Watch list", "Slipped most vs the category (points)", bt.nlargest(5, "rise"), "rise", lambda v: f"{v:+.1f}")
+
+    # ---- how we chose: every assumption, with its reason and the number behind it
+    st.write("")
+    with st.container(border=True):
+        card_title("How we chose: the decisions behind every number",
+                   "Each choice below is applied everywhere in this report; the numbers are from the data itself")
+        vol = cy[(cy.category == CAT) & cy.year.isin([2019, 2020, 2022])].set_index("year").n_reviews
+        fl = st.container()
+        fr = st.container()
+        with fl:
+            st.markdown("**From 123K brands to the 259 we compare** (Beauty & Personal Care)")
+            fun = pd.DataFrame({
+                "step": ["All brands", "Reviewed in both 2019 and 2022", "≥ 100 reviews in both years",
+                         "≥ 1,000 reviews in both years"],
+                "n": [fn.all_brands, fn.both_years, fn.both_100, fn.both_1000]})
+            fun["label"] = fun.n.map(lambda v: f"{int(v):,}")
+            fun["base"] = 100          # a log-scale bar cannot start at 0; start at the axis edge
+            ch = alt.Chart(fun).mark_bar(cornerRadiusEnd=4, color=BLUE, height={"band": 0.62}).encode(
+                y=alt.Y("step:N", sort=fun.step.tolist(), title=None, axis=alt.Axis(labelLimit=230, labelOverlap=False)),
+                x=alt.X("base:Q", title="brands (log scale)", scale=alt.Scale(type="log", domain=[100, 400000])), x2="n:Q",
+                tooltip=[alt.Tooltip("step:N", title="Step"), alt.Tooltip("n:Q", title="Brands", format=",")])
+            txt = alt.Chart(fun).mark_text(align="left", dx=6, fontSize=12, fontWeight=600, color=INK).encode(
+                y=alt.Y("step:N", sort=fun.step.tolist()), x="n:Q", text="label:N")
+            st.altair_chart(style((ch + txt).properties(padding={"right": 60}), 170), use_container_width=True)
+            st.caption(f"{fn.under_100_ever:,.0f} brands ({100 * fn.under_100_ever / fn.all_brands:.0f}%) have fewer than 100 "
+                       f"reviews in all years combined. The 259 kept still write {100 * fn.share_2022_reviews:.0f}% of 2022 reviews.")
+        with fr:
+            rows = [
+                ("Measure each brand <b>against its category</b>",
+                 f"The whole category rose {100 * (c22 - c19):.1f} pts (2019 → 2022); without this, nearly every brand looks worse."),
+                ("<b>1–2 stars</b> = a complaint",
+                 "Clear dissatisfaction; 3 stars is mixed. Claude's labels then say what the complaint was."),
+                ("Compare <b>2019 with 2022</b>",
+                 f"2019 is the last full year before COVID; 2020 jumped to {vol[2020] / 1e6:.1f}M reviews from {vol[2019] / 1e6:.1f}M "
+                 f"(+{100 * (vol[2020] / vol[2019] - 1):.0f}%). 2022 is the latest full year (2023 ends in September). "
+                 "<i>Through the years</i> shows every year."),
+                ("<b>≥ 1,000 reviews</b> in both years",
+                 "At 1,000 reviews a low-star share is accurate to about ±2.5 pts; at 100, ±7.8. The risers moved 9–40 pts, "
+                 "so 1,000 keeps them clearly real."),
+                ("<b>11 slipping brands</b>", "The top 10 risers beyond the category, plus TecUnite (+39.9 pts, 998 reviews in 2022)."),
+                ("<b>10 big brands</b> in Atlas", "Well-known names across makeup, skin, hair and tools; more did not fit the free 512 MB tier."),
+                ("<b>50 labels</b> per brand and year", "About ±11 pts, so complaint shifts under ~15 pts are treated as noise; ~$2 per 1,000 labels."),
+                ("Clean data first", "495K duplicate reviews removed; products grouped by parent (not size/color); 51 brand spellings merged."),
+            ]
+            st.markdown("**The choices, and why**")
+            st.markdown('<table class="why" style="width:100%;border-collapse:collapse;font-size:13.5px;border:none">' + "".join(
+                f'<tr><td style="padding:8px 14px 8px 0;width:28%;vertical-align:top;border:none;border-top:1px solid #eef1f5">{a}</td>'
+                f'<td style="padding:8px 0;color:#3f4654;border:none;border-top:1px solid #eef1f5">{b}</td></tr>' for a, b in rows)
+                + "</table>", unsafe_allow_html=True)
 
 # ================================================================== BIG BRANDS (cards and bars merged into one chart)
 with t_famous:

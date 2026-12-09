@@ -193,6 +193,10 @@ Feedback from Prof. Barry, things to consider:
       replaces the vanity "123K brands"); neutral page with blue-tinted accents; shorter insights; a loading
       message for cold starts. Cut: year-over-year bars, star-mix chart, "all brands together". Merged the Big
       brands cards and bars into one report-card chart. Added Finding 9 (who writes the reviews) to Did it matter?
+- [x] Made every analysis choice explicit (Dec 9): dashboard Overview "How we chose" (brand funnel 122,888 →
+      21,866 → 2,392 → 259; the 259 write 28% of 2022 reviews) and a decisions table with the reason and number
+      for each choice (category baseline, 1–2 stars, 2019 vs 2022, ≥ 1,000 reviews = ±2.5 pts, 11 + 10 brands,
+      50 labels = ±11 pts, cleaning). Same table in the README. KPI now reads "259 of 123K".
 - [ ] Hand-check the 150 labels (`local/labels/hand_check.csv`), then `mongo/hand_check.py --score`.
 - [ ] Record the video (10–15 min, end with a repo walkthrough), zip the materials, submit early.
       After recording the live feed: `bash infra/pubsub_delete.sh`.
