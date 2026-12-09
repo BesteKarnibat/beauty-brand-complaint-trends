@@ -130,6 +130,10 @@ Beauty_and_Personal_Care: 1★ 11.9% · 2★ 5.3% · 3★ 7.2% · 4★ 10.9% · 
 
 ## Checks that passed
 
+- Query 07: query 02's "rise above category" for the 11 flagged brands, computed in MQL on Atlas,
+  in SQL on the raw export (DuckDB) and from Spark's mart: identical on all 11 to 1e-9
+  (TecUnite +39.9087, BTYMS +20.1256, ... Clean & Clear +9.0336).
+
 - All_Beauty: 701,528 rows before and after the product join (no fan-out).
 - Spark vs DuckDB: identical counts and rates on all 24 All_Beauty years.
 - TecUnite 17.3% → 63.4% in both the Spark mart and DuckDB.
