@@ -12,13 +12,19 @@ it has the status, past problems, and the next steps in order.
   - `exports/` files made for other systems (e.g. `exports/mongo_reviews/` for Atlas)
 - Settings: `infra/config.sh` (source it before any gcloud command).
 - Spark jobs: `spark/` · DuckDB queries: `queries/` · MongoDB scripts: `mongo/` · docs: `docs/`.
-- MongoDB Atlas (free M0): database `beauty`, collection `reviews`; URI in `.env` as `MONGODB_URI`.
+- MongoDB Atlas (free M0): database `beauty`; `reviews` + `complaint_label` (11 flagged brands),
+  `famous_reviews` + `famous_complaint_label` (10 big brands, 2019/2022), `live_*` (Pub/Sub feed).
+  URI in `.env` as `MONGODB_URI`. **The cluster is at ~479 MB of the 512 MB quota**: Atlas blocks all
+  writes above it. Check `dbStats` (dataSize + indexSize) before loading anything new.
 - `local/` holds copies for DuckDB and is git-ignored.
 
 ## How to run
 - Spark: `infra/cluster_create.sh` → `infra/submit.sh spark/<job>.py` → `infra/cluster_delete.sh`.
   Dataproc image 2.2 (Spark 3.5), 1 master + 2 n2-standard-4 workers.
 - DuckDB: `infra/fetch_local.sh`, then `python queries/run.py queries/<file>.sql`.
+- Dashboard: `.venv/bin/streamlit run dashboard/app.py` (needs `local/` from `infra/fetch_local.sh` and `.env`).
+- Live feed: `infra/pubsub_create.sh`, then `mongo/stream_subscribe.py --reset` and `mongo/stream_publish.py`
+  in two terminals; `infra/pubsub_delete.sh` when done.
 - See `.claude/skills/spark-dataproc-job/SKILL.md` for the full job checklist.
 
 ## Rules

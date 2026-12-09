@@ -33,7 +33,17 @@ MODEL = "claude-opus-5-5"
 EFFORT = "low"            # short classification task
 PER_BRAND_YEAR = 50
 YEARS = [2019, 2022]
-BATCH_ID_FILE = "local/labels/batch_id.txt"
+# --group flagged (default: beauty.reviews -> beauty.complaint_label, 11 brands = 1,100 reviews)
+# or famous (beauty.famous_reviews -> beauty.famous_complaint_label, 10 brands = 1,000 reviews).
+GROUPS = {"flagged": ("reviews", "complaint_label", "local/labels/batch_id.txt", "local/labels/custom_ids.json"),
+          "famous": ("famous_reviews", "famous_complaint_label", "local/labels/famous_batch_id.txt",
+                     "local/labels/famous_custom_ids.json")}
+GROUP = "flagged"
+
+
+def cfg():
+    src, out, batch_file, ids_file = GROUPS[GROUP]
+    return src, out, batch_file, ids_file
 # Opus 5.5 list prices, $ per million tokens (batch = half)
 PRICE_IN, PRICE_OUT = 4.00, 20.00
 
@@ -131,7 +141,8 @@ def cost(n_in, n_out, batch):
 
 
 def test(n):
-    docs = sample(db()["reviews"])[::max(1, 1100 // n)][:n]
+    docs = sample(db()[cfg()[0]])
+    docs = docs[::max(1, len(docs) // n)][:n]
     client, n_in, n_out = claude(), 0, 0
     for doc in docs:
         m = client.messages.create(**params(doc))
@@ -142,32 +153,36 @@ def test(n):
     per = (n_in / len(docs), n_out / len(docs))
     print(f"\navg tokens per review: {per[0]:.0f} in, {per[1]:.0f} out")
     print(f"this test cost: ${cost(n_in, n_out, False):.3f}")
-    print(f"estimate for 1,100 as a batch: ${cost(per[0] * 1100, per[1] * 1100, True):.2f}")
+    total = len(sample(db()[cfg()[0]]))
+    print(f"estimate for {total:,} as a batch: ${cost(per[0] * total, per[1] * total, True):.2f}")
 
 
 def run():
-    docs = sample(db()["reviews"])
-    assert len(docs) == 1100, len(docs)
+    src, _, batch_file, ids_file = cfg()
+    docs = sample(db()[src])
+    n_brands = len(db()[src].distinct("brand_key"))
+    assert len(docs) == n_brands * len(YEARS) * PER_BRAND_YEAR, len(docs)
     # custom_id must be <= 64 chars of [a-zA-Z0-9_-]; keep a map back to the review key
-    os.makedirs(os.path.dirname(BATCH_ID_FILE), exist_ok=True)
+    os.makedirs(os.path.dirname(batch_file), exist_ok=True)
     ids = {f"r{i:04d}": doc["_id"] for i, doc in enumerate(docs)}
     batch = claude().messages.batches.create(requests=[
         Request(custom_id=cid, params=MessageCreateParamsNonStreaming(**params(doc)))
         for cid, doc in zip(ids, docs)])
-    open(BATCH_ID_FILE, "w").write(batch.id)
-    json.dump(ids, open("local/labels/custom_ids.json", "w"))
+    open(batch_file, "w").write(batch.id)
+    json.dump(ids, open(ids_file, "w"))
     print(f"submitted batch {batch.id} with {len(docs)} requests; status {batch.processing_status}")
 
 
 def collect():
     client, d = claude(), db()
-    batch_id = open(BATCH_ID_FILE).read().strip()
-    ids = json.load(open("local/labels/custom_ids.json"))
+    src, out, batch_file, ids_file = cfg()
+    batch_id = open(batch_file).read().strip()
+    ids = json.load(open(ids_file))
     while (b := client.messages.batches.retrieve(batch_id)).processing_status != "ended":
         print(f"{b.processing_status}: {b.request_counts.processing} processing, "
               f"{b.request_counts.succeeded} done", flush=True)
         time.sleep(30)
-    docs = {doc["_id"]: doc for doc in d["reviews"].find({"_id": {"$in": list(ids.values())}})}
+    docs = {doc["_id"]: doc for doc in d[src].find({"_id": {"$in": list(ids.values())}})}
     labels, problems, n_in, n_out = [], [], 0, 0
     for r in client.messages.batches.results(batch_id):
         doc = docs[ids[r.custom_id]]
@@ -179,7 +194,7 @@ def collect():
         if err:
             problems.append((r.custom_id, err)); continue
         labels.append(label_doc(doc, parsed, batch_id))
-    col = d["complaint_label"]
+    col = d[out]
     col.drop()
     if labels:
         col.insert_many(labels)
@@ -191,9 +206,9 @@ def collect():
     print("label mix:", {x["_id"]: x["n"] for x in col.aggregate(
         [{"$group": {"_id": "$label", "n": {"$sum": 1}}}, {"$sort": {"n": -1}}])})
     checks = [
-        ("labels stored = 1,100 sampled reviews", n == len(ids) == 1100, n),
+        (f"labels stored = {len(ids):,} sampled reviews", n == len(ids), n),
         ("every label is one of the 7", col.count_documents({"label": {"$nin": LABELS}}) == 0, "ok"),
-        ("every labeled review exists in beauty.reviews and is low-star",
+        (f"every labeled review exists in beauty.{src} and is low-star",
          sum(1 for x in col.find({}, {"_id": 1}) if x["_id"] in docs and docs[x["_id"]]["rating"] <= 2) == n, n),
     ]
     print("=== CHECKS ===")
@@ -207,5 +222,7 @@ if __name__ == "__main__":
     g.add_argument("--test", type=int, metavar="N")
     g.add_argument("--run", action="store_true")
     g.add_argument("--collect", action="store_true")
+    ap.add_argument("--group", choices=list(GROUPS), default="flagged")
     a = ap.parse_args()
+    GROUP = a.group
     test(a.test) if a.test else run() if a.run else collect()

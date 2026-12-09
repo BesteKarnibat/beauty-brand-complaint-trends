@@ -18,7 +18,8 @@ Last updated: November 26, 2026.
 | Outcome: share of reviews vs complaints | ✅ Query 03: risers lose ~2x share the next year |
 | Reviewer / graph analysis | ⏳ To do |
 | Live or incremental piece | 💡 Stretch |
-| Dashboard, recording, repo walkthrough | ⏳ Final week |
+| Dashboard | ✅ `dashboard/app.py` (Streamlit, 9 tabs, game) |
+| Recording, repo walkthrough | ⏳ Final week |
 
 ## Grades so far
 
@@ -129,6 +130,15 @@ Feedback from Prof. Barry, things to consider:
       Checked against DuckDB regex (+6%, -1.5%). Avoid stop-word phrases ("not the same").
 - [x] Claude labeling (Dec 8): 1,100 low-star reviews (50 per brand x {2019, 2022}) in
       `beauty.complaint_label`; Opus 5.5, effort low, one batch, 0 failures, $2.15.
+- [x] **Well-known brands in Atlas (Dec 8):** `spark/export_mongo.py famous` exports the 20 most-reviewed
+      brands of 2022, 2019 and 2022 only (619,369 reviews, 2.1 min, 4/4 checks). All 20 did not fit: the load hit
+      the M0 free tier's 512 MB quota at 475K reviews (Atlas counts uncompressed data + indexes, not disk
+      size) and blocked all writes until the partial collection was dropped. Now `load_reviews.py --group
+      famous` keeps 10 brands in full (L'Oreal, Maybelline, NYX, Revlon, Neutrogena, Dove, e.l.f., CeraVe,
+      NIVEA, WAHL): 379,300 reviews in `beauty.famous_reviews`, counts = mart on all 20 brand-years, and a
+      guard stops inserting above 495 MB. Cluster now at 479 MB of 512: no room for more brands.
+- [x] Claude labels for the 10 famous brands: 1,000 low-star reviews (50 per brand x 2019/2022) in
+      `beauty.famous_complaint_label`, ~$2.09 (`label_complaints.py --group famous`).
 - [ ] Hand-check 150 labels: `mongo/hand_check.py --export` wrote `local/labels/hand_check.csv`.
 - [x] Query 04 (complaint mix): `mongo/q04_complaint_mix.py`. See Finding 5.
 - [x] Query 07 (Dec 8): `mongo/q07_sql_vs_mql.py`, query 02's headline for the 11 brands in MQL, SQL
@@ -136,7 +146,22 @@ Feedback from Prof. Barry, things to consider:
 - [ ] Reviewer analysis in Spark (query 06).
 
 ### Week of Dec 7
-- [ ] Streamlit dashboard: brand vs category trend, complaint mix, example reviews.
+- [x] Streamlit dashboard "Beauty Complaint Radar" (Dec 8): `.venv/bin/streamlit run dashboard/app.py`.
+      Eight tabs, 14 charts. Added for well-known brands (from the Spark mart, any brand): **leaderboards**
+      on the Overview (glow-ups: Kopari -15.6, Clairol, No7; fan favorites: O'Keeffe's 8.9%, Boldify, AVON;
+      watch list), **Big brands** (top 20 by 2022 reviews graded A-F vs the category, e.g. NIVEA A -6.0,
+      WAHL F +10.8; L'Oreal +2.9 just tracks the category), **Face-off** (pick 2-3 brands: report cards,
+      crown, trend lines) and **Guess the brand** (a real review with the brand hidden; score + streak).
+      **Through the years** (heat strip of every brand's gap to the category, 2015-2023, with turning
+      points; year-over-year bars for any brand; years under 500 reviews faded). See Finding 8.
+      Original five: **Overview** (3 categories over time; slope chart of the top risers vs the
+      category) · **Brand deep-dive** (scorecard; monthly trend with the lasting break, e.g. Irish Spring
+      Apr 2022 +12 pts; star mix 2019 vs 2022; Claude complaint mix; evidence quotes; Atlas Search) ·
+      **Why** (complaint heatmap 11 brands x 7 types; all-brand mix; Atlas Search themes) · **Did it
+      matter** (scatter of 259 brands, complaint rise vs next-year share change, with fit; quarter bars)
+      · **Live** (Pub/Sub feed: progress, 2023 vs 2022 dumbbell, latest reviews; refreshes every 2 s).
+      Palettes run through the dataviz validator (3 lines all-pairs; blue/red diverging); direct
+      labels and a table view where contrast is under 3:1.
 - [x] **Pub/Sub live feed (Dec 8), design B: Pub/Sub -> Atlas.** `mongo/stream_publish.py` replays
       the 11 brands' 7,584 reviews from 2023 in time order to topic `reviews-live`;
       `mongo/stream_subscribe.py` writes each to `beauty.live_reviews` and updates
