@@ -186,6 +186,12 @@ Feedback from Prof. Barry, things to consider:
       0.0.0.0/0 because Cloud Run has no fixed IP. Issues: Cloud Build needed `roles/cloudbuild.builds.builder`
       on the compute service account (granted by the owner); Atlas refused the TLS handshake until the IP
       list was opened; query 02 had tied rows in a different order on GCS, so it now breaks ties by brand.
+- [x] **Dashboard review and redesign (Dec 9):** tabs in story order without emoji; one sidebar filter
+      (brand group + brand) drives Through the years, Brand deep-dive and Complaint map; compact hero on the
+      Overview only; KPI cards with sans-serif numbers and a context line each ("259 brands with enough data"
+      replaces the vanity "123K brands"); neutral page with blue-tinted accents; shorter insights; a loading
+      message for cold starts. Cut: year-over-year bars, star-mix chart, "all brands together". Merged the Big
+      brands cards and bars into one report-card chart. Added Finding 9 (who writes the reviews) to Did it matter?
 - [ ] Hand-check the 150 labels (`local/labels/hand_check.csv`), then `mongo/hand_check.py --score`.
 - [ ] Record the video (10–15 min, end with a repo walkthrough), zip the materials, submit early.
       After recording the live feed: `bash infra/pubsub_delete.sh`.

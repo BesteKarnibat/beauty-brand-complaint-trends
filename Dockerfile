@@ -6,7 +6,7 @@ WORKDIR /app
 COPY dashboard/requirements.txt dashboard/requirements.txt
 RUN pip install --no-cache-dir -r dashboard/requirements.txt
 COPY dashboard/ dashboard/
-COPY queries/02_rise_above_category.sql queries/03_complaints_vs_share.sql queries/
+COPY queries/02_rise_above_category.sql queries/03_complaints_vs_share.sql queries/06_reviewers.sql queries/
 COPY .streamlit/ .streamlit/
 ENV DATA_ROOT=gs://adsp32030-amazon-reviews \
     PYTHONUNBUFFERED=1

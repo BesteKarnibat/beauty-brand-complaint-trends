@@ -8,3 +8,4 @@
 !queries/03_complaints_vs_share.sql
 !.streamlit/
 !.streamlit/**
+!queries/06_reviewers.sql

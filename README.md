@@ -224,13 +224,14 @@ through `gcsfs` with the service account), so the same query files run locally a
 identical results. Atlas is reached as a **read-only** user whose URI lives in Secret Manager
 (`infra/dashboard_secret.sh`). Locally: `.venv/bin/streamlit run dashboard/app.py`.
 
-Nine tabs: **Overview** (categories over time, the fastest risers, leaderboards of glow-ups, fan
-favorites and the watch list) · **Big brands** (top 20 graded A–F against the category) · **Through the
-years** (heat strip of every brand's gap to the category, 2015–2023, with turning points) ·
-**Face-off** (2–3 brands side by side) · **Brand deep-dive** (when it broke, star mix, complaint mix,
-customer quotes, review search) · **Complaint map** (brands × complaint types) · **Did it matter?**
-(259-brand scatter) · **Guess the brand** (a game on real reviews) · **Live feed** (Pub/Sub, refreshes
-every 2 seconds). Colors were validated for color-blind readers; every chart has a table view.
+Tabs in story order, with one filter in the sidebar (brand group and brand): **Overview** (categories
+over time, the fastest risers, leaderboards) · **Big brands** (top 20 report card: points vs the
+category, grade, trend) · **Through the years** (heat strip 2015–2023 with turning points) · **Brand
+deep-dive** (when it broke, complaint mix, customer quotes, review search) · **Complaint map** (brands ×
+complaint types, plus the Atlas Search check) · **Did it matter?** (259-brand scatter, quarter bars, and
+*who writes the reviews*: reviewer tiers and the rise without power reviewers) · **Live feed** (Pub/Sub,
+refreshes every 2 seconds) · extras: **Face-off** and **Guess the brand**. Colors were validated for
+color-blind readers; every chart has a table view.
 
 ## 11. How to run
 
