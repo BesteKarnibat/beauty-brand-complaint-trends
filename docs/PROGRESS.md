@@ -16,7 +16,7 @@ Last updated: November 26, 2026.
 | MongoDB Atlas + Atlas Search | ✅ Loaded 190,711 reviews (11 brands), search index ready |
 | Claude complaint labeling | ✅ 1,100 labeled ($2.15); hand check pending |
 | Outcome: share of reviews vs complaints | ✅ Query 03: risers lose ~2x share the next year |
-| Reviewer / graph analysis | ⏳ To do |
+| Reviewer / graph analysis | ✅ `spark/reviewers.py` + query 06 (Finding 9) |
 | Live or incremental piece | 💡 Stretch |
 | Dashboard | ✅ `dashboard/app.py` (Streamlit, 9 tabs, game) |
 | Recording, repo walkthrough | ⏳ Final week |
@@ -143,7 +143,10 @@ Feedback from Prof. Barry, things to consider:
 - [x] Query 04 (complaint mix): `mongo/q04_complaint_mix.py`. See Finding 5.
 - [x] Query 07 (Dec 8): `mongo/q07_sql_vs_mql.py`, query 02's headline for the 11 brands in MQL, SQL
       (DuckDB on the export) and Spark's mart: 11 of 11 match to 1e-9.
-- [ ] Reviewer analysis in Spark (query 06).
+- [x] Reviewer analysis in Spark (Dec 8): `spark/reviewers.py` (8.0 min, 8/8 checks) writes
+      `marts/brand_year_reviewers` and `results/reviewer_tiers`; `queries/06_reviewers.sql`. Power reviewers
+      (100+) are 80% unverified with 6% low-star; 5-star bursts fell (27 -> 7 brands over 1%); the 11
+      slipping brands rose as much or more without power reviewers. See Finding 9.
 
 ### Week of Dec 7
 - [x] Streamlit dashboard "Beauty Complaint Radar" (Dec 8): `.venv/bin/streamlit run dashboard/app.py`.

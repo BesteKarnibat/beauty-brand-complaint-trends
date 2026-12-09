@@ -102,6 +102,32 @@ review = 2 points, so treat differences under ~15 points as noise.
 - Checks: 1,100 of 1,100 labeled, all within the 7 labels, all tied to a real low-star review.
   Hand check of 150 labels: pending.
 
+## Finding 9: who writes the reviews (query 06)
+
+`spark/reviewers.py` over all 49.7M reviews (8.0 min, 8/8 checks) and `queries/06_reviewers.sql`.
+
+| Reviewer tier (reviews across 3 categories) | Share of Beauty reviews | 1–2 star share | Unverified | Avg rating |
+|---|---|---|---|---|
+| 1 review | 19.7% | 23.1% | 6.8% | 3.92 |
+| 2–4 | 32.9% | 18.5% | 5.9% | 4.08 |
+| 5–19 | 34.4% | 14.8% | 6.2% | 4.20 |
+| 20–99 | 10.3% | 12.6% | 13.2% | 4.24 |
+| 100+ (4,994 people) | 2.7% | **6.3%** | **80.2%** | 4.35 |
+
+- **The heaviest reviewers are much kinder and mostly unverified**, consistent with programs like
+  Amazon Vine that give reviewers free products (those reviews show as unverified).
+- **Same-day 5-star bursts** (≥ 10 reviews on one product in a day, ≥ 90% 5 stars): 26,870 product-days
+  in all. In Beauty they peaked in 2020 (0.89% of reviews) and fell after. Among the 260 brands, brands
+  with > 1% of reviews in bursts went from **27 in 2019 to 7 in 2022**.
+- **Bursts in 2019 do not predict later slipping** (correlation +0.035).
+- **Losing power reviewers goes with slipping** (correlation −0.21), because they give fewer low stars.
+  **But the 11 slipping brands rose as much or more without them**: TecUnite +45.9 pts with all
+  reviewers, +47.7 without power reviewers; Irish Spring +16.1 vs +18.4. Their slide is real customers
+  complaining more, not a change in who reviews.
+- Checks: tiers add up to the known review counts in all 3 categories; brand-year counts = the Spark
+  mart on 35,284 brand-years; All_Beauty burst reviews 184 in Spark and in DuckDB
+  (`queries/check_reviewers_all_beauty.sql`).
+
 ## Finding 8: when each brand turned (every year 2015–2023)
 
 Year by year from the Spark mart: each brand's 1–2 star share minus its category's (dashboard tab
