@@ -176,4 +176,9 @@ Feedback from Prof. Barry, things to consider:
       `infra/pubsub_create.sh` / `pubsub_delete.sh`.
       Auth: uses the `gcloud` login token (`mongo/gcp_auth.py`); this Mac's ADC lacks rights.
 - [ ] Replay again during the recording (subscriber first, then publisher), then `infra/pubsub_delete.sh`.
-- [ ] Record the video, write the README results, zip the materials, submit early.
+- [x] README write-up (Dec 8): problem → how → data → architecture → layers → queries → findings →
+      conclusions → checks → dashboard → how to run → AI agents → limitations. `results/` refreshed with the
+      clean CSVs and a `results/README.md`; `docs/data_model.md` statuses updated.
+- [ ] Hand-check the 150 labels (`local/labels/hand_check.csv`), then `mongo/hand_check.py --score`.
+- [ ] Record the video (10–15 min, end with a repo walkthrough), zip the materials, submit early.
+      After recording the live feed: `bash infra/pubsub_delete.sh`.
