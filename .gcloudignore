@@ -1,0 +1,11 @@
+# Upload only what the Dockerfile needs (never data or secrets)
+*
+!Dockerfile
+!dashboard/
+!dashboard/**
+!queries/
+!queries/02_rise_above_category.sql
+!queries/03_complaints_vs_share.sql
+!.streamlit/
+!.streamlit/**
+!queries/06_reviewers.sql

@@ -4,8 +4,41 @@
     {
       "name": "dashboard",
       "runtimeExecutable": ".venv/bin/streamlit",
-      "runtimeArgs": ["run", "dashboard/app.py", "--server.port", "8501"],
+      "runtimeArgs": [
+        "run",
+        "dashboard/app.py",
+        "--server.port",
+        "8501"
+      ],
       "port": 8501
+    },
+    {
+      "name": "dashboard-gcs",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "DATA_ROOT=gs://adsp32030-amazon-reviews",
+        "GCS_TOKEN_FROM_GCLOUD=1",
+        ".venv/bin/streamlit",
+        "run",
+        "dashboard/app.py",
+        "--server.port",
+        "8502"
+      ],
+      "port": 8502
+    },
+    {
+      "name": "dashboard-cloud-run",
+      "runtimeExecutable": "gcloud",
+      "runtimeArgs": [
+        "run",
+        "services",
+        "proxy",
+        "beauty-complaint-radar",
+        "--region=us-central1",
+        "--project=adsp32030-finalproject",
+        "--port=8503"
+      ],
+      "port": 8503
     }
   ]
 }

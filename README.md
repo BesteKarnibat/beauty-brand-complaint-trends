@@ -4,6 +4,8 @@
 
 > UChicago MS in Applied Data Science · ADSP 32030 Scalable Data Systems & AI Pipelines ·
 > Final project · Beste Karnibat · December 2026
+>
+> **Live dashboard:** [https://beauty-complaint-radar-909556074519.us-central1.run.app](https://beauty-complaint-radar-909556074519.us-central1.run.app) (Cloud Run; the first load after idle takes ~10 s)
 
 A running cloud pipeline over **50.2 million Amazon reviews (26.3 GiB)**: Spark on Google Cloud
 Dataproc builds a four-layer lake, DuckDB and MongoDB Atlas analyse it, Claude labels the
@@ -49,6 +51,23 @@ rise above category = (brand 2022 − brand 2019) − (category 2022 − categor
   (query 03), and whether the reviews are driven by power reviewers or 5-star bursts (query 06).
 - **Check everything twice:** Spark vs DuckDB, SQL vs MQL, Atlas Search vs regex, Spark vs a known count
   (queries 01, 07 and the `check_*` files).
+
+### The choices, and why
+
+Each choice is applied everywhere in the project; the numbers come from the data itself. The dashboard's
+Overview shows the same table under "How we chose".
+
+| Choice | Why |
+|---|---|
+| Measure each brand **against its category** | The whole category rose 6.0 pts from 2019 to 2022; without this, nearly every brand looks worse. |
+| **1–2 stars** = a complaint | Clear dissatisfaction; 3 stars is mixed. Claude's labels then say *what* the complaint was. |
+| Compare **2019 with 2022** | 2019 is the last full year before COVID: Beauty reviews jumped from 2.6M (2019) to 3.5M (2020), +37%. 2022 is the latest full year (2023 ends in September). The yearly heat strip covers 2015–2023 to show *when* brands turned. |
+| **≥ 1,000 reviews** in both years | At 1,000 reviews a brand's low-star share is accurate to about ±2.5 pts (95%); at 100 reviews ±7.8. The risers moved 9–40 pts, so 1,000 keeps them clearly real. |
+| → **259 of 122,888 brands** | 104,596 brands (85%) have fewer than 100 reviews in all years combined; 21,866 were reviewed in both years, 2,392 have ≥ 100 in both, 259 have ≥ 1,000 in both. Those 259 still write **28% of 2022 reviews**. |
+| **11 slipping brands** | The top 10 risers beyond the category, plus TecUnite (+39.9 pts, 998 reviews in 2022, just under the cutoff). |
+| **10 big brands** in Atlas | Well-known names across makeup, skin, hair and tools; more did not fit the free 512 MB tier. |
+| **50 Claude labels** per brand and year | About ±11 pts, so complaint shifts under ~15 pts are treated as noise; ~$2 per 1,000 labels. |
+| **Clean data first** | 495K duplicate reviews removed; products grouped by parent (not size or color); 51 brand spellings merged. |
 
 ## 3. Data sources
 
@@ -97,11 +116,13 @@ lives in two fields; and price is missing for 63% of products.
     │       │         └── Claude API (Opus 5.5, Message Batches): 2,100 complaint labels
     │       └──────────── Pub/Sub topic reviews-live ← replay of 2023 reviews (live feed)
     ▼
- Streamlit dashboard  "Beauty Complaint Radar"  (reads DuckDB + Atlas; live tab refreshes every 2 s)
+ Streamlit dashboard  "Beauty Complaint Radar"  on Cloud Run (public URL). DuckDB reads the Platinum
+                      Parquet/CSV straight from GCS; Atlas via a read-only user from Secret Manager;
+                      the live tab refreshes every 2 s
 ```
 
-**Platforms used:** Google Cloud (Cloud Storage, Dataproc/Spark, Pub/Sub), MongoDB Atlas with
-Atlas Search, DuckDB, and the Claude API. **Big data:** 50.2M reviews processed on a multi-machine
+**Platforms used:** Google Cloud (Cloud Storage, Dataproc/Spark, Pub/Sub, Cloud Run, Secret Manager),
+MongoDB Atlas with Atlas Search, DuckDB, and the Claude API. **Big data:** 50.2M reviews processed on a multi-machine
 Spark cluster; the main jobs run in 2–9 minutes.
 
 ## 5. Layers and data model
@@ -212,17 +233,23 @@ partial copy, old local files being counted twice, and the Atlas free tier block
 
 ## 10. Dashboard: Beauty Complaint Radar
 
-```bash
-.venv/bin/streamlit run dashboard/app.py
-```
+**Live:** [https://beauty-complaint-radar-909556074519.us-central1.run.app](https://beauty-complaint-radar-909556074519.us-central1.run.app)
 
-Nine tabs: **Overview** (categories over time, the fastest risers, leaderboards of glow-ups, fan
-favorites and the watch list) · **Big brands** (top 20 graded A–F against the category) · **Through the
-years** (heat strip of every brand's gap to the category, 2015–2023, with turning points) ·
-**Face-off** (2–3 brands side by side) · **Brand deep-dive** (when it broke, star mix, complaint mix,
-customer quotes, review search) · **Complaint map** (brands × complaint types) · **Did it matter?**
-(259-brand scatter) · **Guess the brand** (a game on real reviews) · **Live feed** (Pub/Sub, refreshes
-every 2 seconds). Colors were validated for color-blind readers; every chart has a table view.
+It runs on **Cloud Run** (`infra/deploy_dashboard.sh`: built from the `Dockerfile` with Cloud Build, scales to
+zero when idle). In the cloud, **DuckDB reads the Platinum files directly from GCS** (`DATA_ROOT=gs://…`,
+through `gcsfs` with the service account), so the same query files run locally and in the cloud with
+identical results. Atlas is reached as a **read-only** user whose URI lives in Secret Manager
+(`infra/dashboard_secret.sh`). Locally: `.venv/bin/streamlit run dashboard/app.py`.
+
+Tabs in story order; the three tabs that need it have a filter bar (brand group, plus brand on the
+deep-dive), kept in sync: **Overview** (categories
+over time, the fastest risers, leaderboards) · **Big brands** (top 20 report card: points vs the
+category, grade, trend) · **Through the years** (heat strip 2015–2023 with turning points) · **Brand
+deep-dive** (when it broke, complaint mix, customer quotes, review search) · **Complaint map** (brands ×
+complaint types, plus the Atlas Search check) · **Did it matter?** (259-brand scatter, quarter bars, and
+*who writes the reviews*: reviewer tiers and the rise without power reviewers) · **Live feed** (Pub/Sub,
+refreshes every 2 seconds) · extras: **Face-off** and **Guess the brand**. Colors were validated for
+color-blind readers; every chart has a table view.
 
 ## 11. How to run
 
@@ -257,11 +284,13 @@ bash infra/pubsub_create.sh                                # live feed; then, in
 .venv/bin/python mongo/stream_publish.py --rate 50
 bash infra/pubsub_delete.sh
 
-.venv/bin/streamlit run dashboard/app.py
+.venv/bin/streamlit run dashboard/app.py                   # local
+bash infra/dashboard_secret.sh                             # read-only Atlas URI -> Secret Manager
+bash infra/deploy_dashboard.sh                             # -> Cloud Run, prints the public URL
 ```
 
 **Cost:** Dataproc only while a job runs (each cluster deleted afterwards), Atlas on the free tier,
-Pub/Sub inside its free tier, and about **$4.20** of Claude API calls in total (two labeling batches of
+Pub/Sub and Cloud Run inside their free tiers (the dashboard scales to zero), and about **$4.20** of Claude API calls in total (two labeling batches of
 1,100 and 1,000 reviews plus two 10-review tests).
 
 ## 12. Using AI agents
@@ -305,7 +334,7 @@ How it was controlled:
 | [`spark/`](spark/) | Spark jobs (Bronze → Silver → Gold → Platinum, reviewers, Atlas exports) |
 | [`queries/`](queries/) | DuckDB queries 01–03, 06 and the cross-checks, with a runner |
 | [`mongo/`](mongo/) | Atlas loaders, Claude labeling, queries 04, 05, 07, the Pub/Sub feed |
-| [`dashboard/`](dashboard/) | The Streamlit dashboard |
+| [`dashboard/`](dashboard/), [`Dockerfile`](Dockerfile) | The Streamlit dashboard and its Cloud Run container |
 | [`results/`](results/) | Small aggregate CSVs (no review data) |
 | [`docs/`](docs/) | Progress log, data model, data traps, findings, check-in deck |
 | [`CLAUDE.md`](CLAUDE.md), [`.claude/skills/`](.claude/skills/) | Rules and procedures for the AI agent |

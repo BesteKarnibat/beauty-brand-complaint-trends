@@ -23,5 +23,6 @@ FROM b b19
 JOIN b b22 ON b19.brand_key = b22.brand_key AND b19.year = 2019 AND b22.year = 2022
 JOIN cat c19 ON c19.year = 2019
 JOIN cat c22 ON c22.year = 2022
-ORDER BY rise_above_category_pts DESC
-LIMIT 15;
+-- brand breaks ties (e.g. two brands at +10.9), so the 15 rows are the same in every engine
+ORDER BY rise_above_category_pts DESC, brand
+LIMIT 15

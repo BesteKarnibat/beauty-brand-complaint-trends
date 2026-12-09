@@ -179,6 +179,24 @@ Feedback from Prof. Barry, things to consider:
 - [x] README write-up (Dec 8): problem → how → data → architecture → layers → queries → findings →
       conclusions → checks → dashboard → how to run → AI agents → limitations. `results/` refreshed with the
       clean CSVs and a `results/README.md`; `docs/data_model.md` statuses updated.
+- [x] **Dashboard on Cloud Run (Dec 9):** https://beauty-complaint-radar-909556074519.us-central1.run.app
+      `Dockerfile` + `infra/deploy_dashboard.sh` (Cloud Build, scales to zero). DuckDB reads Platinum straight
+      from GCS via gcsfs (`DATA_ROOT`); results identical to the local copies (queries 02 and 03). Atlas via
+      read-only user `dashboard_ro` (URI in Secret Manager `mongodb-uri-ro`); Atlas Network Access opened to
+      0.0.0.0/0 because Cloud Run has no fixed IP. Issues: Cloud Build needed `roles/cloudbuild.builds.builder`
+      on the compute service account (granted by the owner); Atlas refused the TLS handshake until the IP
+      list was opened; query 02 had tied rows in a different order on GCS, so it now breaks ties by brand.
+- [x] **Dashboard review and redesign (Dec 9):** tabs in story order without emoji; one filter
+      bar (brand group + brand), shown only on Through the years, Brand deep-dive and Complaint map and kept in
+      sync (first a sidebar, moved after feedback); title clears Streamlit's toolbar; compact hero on the
+      Overview only; KPI cards with sans-serif numbers and a context line each ("259 brands with enough data"
+      replaces the vanity "123K brands"); neutral page with blue-tinted accents; shorter insights; a loading
+      message for cold starts. Cut: year-over-year bars, star-mix chart, "all brands together". Merged the Big
+      brands cards and bars into one report-card chart. Added Finding 9 (who writes the reviews) to Did it matter?
+- [x] Made every analysis choice explicit (Dec 9): dashboard Overview "How we chose" (brand funnel 122,888 →
+      21,866 → 2,392 → 259; the 259 write 28% of 2022 reviews) and a decisions table with the reason and number
+      for each choice (category baseline, 1–2 stars, 2019 vs 2022, ≥ 1,000 reviews = ±2.5 pts, 11 + 10 brands,
+      50 labels = ±11 pts, cleaning). Same table in the README. KPI now reads "259 of 123K".
 - [ ] Hand-check the 150 labels (`local/labels/hand_check.csv`), then `mongo/hand_check.py --score`.
 - [ ] Record the video (10–15 min, end with a repo walkthrough), zip the materials, submit early.
       After recording the live feed: `bash infra/pubsub_delete.sh`.

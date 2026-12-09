@@ -23,6 +23,8 @@ it has the status, past problems, and the next steps in order.
   Dataproc image 2.2 (Spark 3.5), 1 master + 2 n2-standard-4 workers.
 - DuckDB: `infra/fetch_local.sh`, then `python queries/run.py queries/<file>.sql`.
 - Dashboard: `.venv/bin/streamlit run dashboard/app.py` (needs `local/` from `infra/fetch_local.sh` and `.env`).
+  Cloud Run: `infra/deploy_dashboard.sh` (service `beauty-complaint-radar`, public, reads GCS with
+  `DATA_ROOT=gs://...`; Atlas URI from secret `mongodb-uri-ro`, a read-only user).
 - Live feed: `infra/pubsub_create.sh`, then `mongo/stream_subscribe.py --reset` and `mongo/stream_publish.py`
   in two terminals; `infra/pubsub_delete.sh` when done.
 - See `.claude/skills/spark-dataproc-job/SKILL.md` for the full job checklist.
