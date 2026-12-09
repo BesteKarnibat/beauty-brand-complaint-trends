@@ -5,7 +5,8 @@ Run (repo root, after infra/fetch_local.sh):
 
 Five tabs: Overview · Brand deep-dive · Why (complaints) · Did it matter · Live.
 Reads:
-  - DuckDB on local/marts, local/results (Spark's Platinum layer) and the query files in queries/
+  - DuckDB on the Platinum layer (marts/, results/) and the query files in queries/: local copies by
+    default, or straight from GCS when DATA_ROOT=gs://adsp32030-amazon-reviews (Cloud Run)
   - MongoDB Atlas (MONGODB_URI in .env): beauty.reviews (+ Atlas Search), beauty.complaint_label
     (Claude labels), beauty.live_reviews / live_brand_stats (the Pub/Sub feed; refreshed every 2 s)
 
@@ -17,6 +18,7 @@ Colors follow the dataviz skill and were run through its palette validator:
 Charts sit on white cards (the surface the palette was validated on); the blush page and the hero
 gradient are decoration only.
 """
+import os
 from pathlib import Path
 
 import altair as alt
@@ -120,14 +122,47 @@ def style(chart, height=320):
 
 
 # ------------------------------------------------------------------ data
+# DATA_ROOT: where DuckDB reads the Platinum files. Locally "local" (the copies made by
+# infra/fetch_local.sh); on Cloud Run "gs://adsp32030-amazon-reviews", read straight from the bucket
+# through gcsfs with the service account's credentials. Every query is written with 'local/...' paths
+# and rewritten here, so the query files in queries/ work unchanged in both places.
+DATA_ROOT = os.environ.get("DATA_ROOT", "local").rstrip("/")
+
+
+@st.cache_resource
+def duck():
+    con = duckdb.connect()
+    if DATA_ROOT.startswith("gs://"):
+        import logging
+        import gcsfs
+        # gcsfs's read-ahead leaves finished-but-unawaited tasks when DuckDB closes a file; asyncio then
+        # logs "Task was destroyed but it is pending!". Results are complete (checked against local
+        # copies), so keep that one logger quiet instead of flooding the Cloud Run logs.
+        logging.getLogger("asyncio").setLevel(logging.CRITICAL)
+        token = None
+        if os.environ.get("GCS_TOKEN_FROM_GCLOUD"):      # local testing: borrow the gcloud login
+            import subprocess
+            from google.oauth2.credentials import Credentials
+            token = Credentials(subprocess.run(["gcloud", "auth", "print-access-token"], check=True,
+                                               capture_output=True, text=True).stdout.strip())
+        con.register_filesystem(gcsfs.GCSFileSystem(project="adsp32030-finalproject", token=token))
+    return con
+
+
 def sql(q):
-    return duckdb.sql(q).df()
+    if DATA_ROOT != "local":
+        q = q.replace("'local/", f"'{DATA_ROOT}/")
+    return duck().sql(q).df()
 
 
 @st.cache_resource
 def mongo():
-    uri = next(l for l in open(ROOT / ".env") if l.startswith("MONGODB_URI=")).split("=", 1)[1].strip().strip("'\"")
-    return MongoClient(uri, serverSelectionTimeoutMS=15000)["beauty"]
+    """Atlas, read-only. MONGODB_URI_RO (env var on Cloud Run, from Secret Manager), else .env."""
+    uri = os.environ.get("MONGODB_URI_RO") or os.environ.get("MONGODB_URI")
+    if not uri:
+        lines = dict(l.strip().split("=", 1) for l in open(ROOT / ".env") if "=" in l)
+        uri = lines.get("MONGODB_URI_RO") or lines["MONGODB_URI"]
+    return MongoClient(uri.strip("'\""), serverSelectionTimeoutMS=15000)["beauty"]
 
 
 @st.cache_data(ttl=3600)

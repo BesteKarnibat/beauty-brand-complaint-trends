@@ -4,6 +4,8 @@
 
 > UChicago MS in Applied Data Science · ADSP 32030 Scalable Data Systems & AI Pipelines ·
 > Final project · Beste Karnibat · December 2026
+>
+> **Live dashboard:** [https://beauty-complaint-radar-909556074519.us-central1.run.app](https://beauty-complaint-radar-909556074519.us-central1.run.app) (Cloud Run; the first load after idle takes ~10 s)
 
 A running cloud pipeline over **50.2 million Amazon reviews (26.3 GiB)**: Spark on Google Cloud
 Dataproc builds a four-layer lake, DuckDB and MongoDB Atlas analyse it, Claude labels the
@@ -97,11 +99,13 @@ lives in two fields; and price is missing for 63% of products.
     │       │         └── Claude API (Opus 5.5, Message Batches): 2,100 complaint labels
     │       └──────────── Pub/Sub topic reviews-live ← replay of 2023 reviews (live feed)
     ▼
- Streamlit dashboard  "Beauty Complaint Radar"  (reads DuckDB + Atlas; live tab refreshes every 2 s)
+ Streamlit dashboard  "Beauty Complaint Radar"  on Cloud Run (public URL). DuckDB reads the Platinum
+                      Parquet/CSV straight from GCS; Atlas via a read-only user from Secret Manager;
+                      the live tab refreshes every 2 s
 ```
 
-**Platforms used:** Google Cloud (Cloud Storage, Dataproc/Spark, Pub/Sub), MongoDB Atlas with
-Atlas Search, DuckDB, and the Claude API. **Big data:** 50.2M reviews processed on a multi-machine
+**Platforms used:** Google Cloud (Cloud Storage, Dataproc/Spark, Pub/Sub, Cloud Run, Secret Manager),
+MongoDB Atlas with Atlas Search, DuckDB, and the Claude API. **Big data:** 50.2M reviews processed on a multi-machine
 Spark cluster; the main jobs run in 2–9 minutes.
 
 ## 5. Layers and data model
@@ -212,9 +216,13 @@ partial copy, old local files being counted twice, and the Atlas free tier block
 
 ## 10. Dashboard: Beauty Complaint Radar
 
-```bash
-.venv/bin/streamlit run dashboard/app.py
-```
+**Live:** [https://beauty-complaint-radar-909556074519.us-central1.run.app](https://beauty-complaint-radar-909556074519.us-central1.run.app)
+
+It runs on **Cloud Run** (`infra/deploy_dashboard.sh`: built from the `Dockerfile` with Cloud Build, scales to
+zero when idle). In the cloud, **DuckDB reads the Platinum files directly from GCS** (`DATA_ROOT=gs://…`,
+through `gcsfs` with the service account), so the same query files run locally and in the cloud with
+identical results. Atlas is reached as a **read-only** user whose URI lives in Secret Manager
+(`infra/dashboard_secret.sh`). Locally: `.venv/bin/streamlit run dashboard/app.py`.
 
 Nine tabs: **Overview** (categories over time, the fastest risers, leaderboards of glow-ups, fan
 favorites and the watch list) · **Big brands** (top 20 graded A–F against the category) · **Through the
@@ -257,11 +265,13 @@ bash infra/pubsub_create.sh                                # live feed; then, in
 .venv/bin/python mongo/stream_publish.py --rate 50
 bash infra/pubsub_delete.sh
 
-.venv/bin/streamlit run dashboard/app.py
+.venv/bin/streamlit run dashboard/app.py                   # local
+bash infra/dashboard_secret.sh                             # read-only Atlas URI -> Secret Manager
+bash infra/deploy_dashboard.sh                             # -> Cloud Run, prints the public URL
 ```
 
 **Cost:** Dataproc only while a job runs (each cluster deleted afterwards), Atlas on the free tier,
-Pub/Sub inside its free tier, and about **$4.20** of Claude API calls in total (two labeling batches of
+Pub/Sub and Cloud Run inside their free tiers (the dashboard scales to zero), and about **$4.20** of Claude API calls in total (two labeling batches of
 1,100 and 1,000 reviews plus two 10-review tests).
 
 ## 12. Using AI agents
@@ -305,7 +315,7 @@ How it was controlled:
 | [`spark/`](spark/) | Spark jobs (Bronze → Silver → Gold → Platinum, reviewers, Atlas exports) |
 | [`queries/`](queries/) | DuckDB queries 01–03, 06 and the cross-checks, with a runner |
 | [`mongo/`](mongo/) | Atlas loaders, Claude labeling, queries 04, 05, 07, the Pub/Sub feed |
-| [`dashboard/`](dashboard/) | The Streamlit dashboard |
+| [`dashboard/`](dashboard/), [`Dockerfile`](Dockerfile) | The Streamlit dashboard and its Cloud Run container |
 | [`results/`](results/) | Small aggregate CSVs (no review data) |
 | [`docs/`](docs/) | Progress log, data model, data traps, findings, check-in deck |
 | [`CLAUDE.md`](CLAUDE.md), [`.claude/skills/`](.claude/skills/) | Rules and procedures for the AI agent |

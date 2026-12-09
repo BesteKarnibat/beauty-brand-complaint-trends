@@ -179,6 +179,13 @@ Feedback from Prof. Barry, things to consider:
 - [x] README write-up (Dec 8): problem → how → data → architecture → layers → queries → findings →
       conclusions → checks → dashboard → how to run → AI agents → limitations. `results/` refreshed with the
       clean CSVs and a `results/README.md`; `docs/data_model.md` statuses updated.
+- [x] **Dashboard on Cloud Run (Dec 9):** https://beauty-complaint-radar-909556074519.us-central1.run.app
+      `Dockerfile` + `infra/deploy_dashboard.sh` (Cloud Build, scales to zero). DuckDB reads Platinum straight
+      from GCS via gcsfs (`DATA_ROOT`); results identical to the local copies (queries 02 and 03). Atlas via
+      read-only user `dashboard_ro` (URI in Secret Manager `mongodb-uri-ro`); Atlas Network Access opened to
+      0.0.0.0/0 because Cloud Run has no fixed IP. Issues: Cloud Build needed `roles/cloudbuild.builds.builder`
+      on the compute service account (granted by the owner); Atlas refused the TLS handshake until the IP
+      list was opened; query 02 had tied rows in a different order on GCS, so it now breaks ties by brand.
 - [ ] Hand-check the 150 labels (`local/labels/hand_check.csv`), then `mongo/hand_check.py --score`.
 - [ ] Record the video (10–15 min, end with a repo walkthrough), zip the materials, submit early.
       After recording the live feed: `bash infra/pubsub_delete.sh`.
