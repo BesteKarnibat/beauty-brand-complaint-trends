@@ -79,6 +79,7 @@ share, and knows the reason: a fixable formula change or broken sprayer, or a pr
 - A **four-layer lake** (Bronze → Silver → Gold → Platinum) built by **Spark on Dataproc**
 - **570,011 review documents in MongoDB Atlas** with a full-text **Atlas Search** index
 - **2,100 complaint labels** from the **Claude API**, checked by Atlas Search and by blind hand labels
+- **Claude over the MongoDB MCP server**: plain-English questions answered straight from Atlas, read-only
 - A **Pub/Sub live feed** replaying 2023 reviews into Atlas
 - A public **Streamlit dashboard on Cloud Run** with 9 tabs
 
@@ -155,6 +156,7 @@ graph LR
 | **Analytics** | ![DuckDB](https://img.shields.io/badge/-DuckDB-FFC000?logo=duckdb&logoColor=black) | Queries 01, 02, 03, 06 and the cross-checks | Columnar scans of small Parquet marts in seconds, no server |
 | **Documents + search** | ![MongoDB](https://img.shields.io/badge/-MongoDB_Atlas_+_Search-47A248?logo=mongodb&logoColor=white) | Review text, labels, live feed; queries 04, 05, 07 | One review = one document read whole; full-text search over it |
 | **AI step** | ![Claude](https://img.shields.io/badge/-Claude_API-D97757?logo=anthropic&logoColor=white) | Labels each complaint with 1 of 7 types | Reads the *reason*, not just keywords; output checked |
+| **AI over the database** | ![MCP](https://img.shields.io/badge/-Claude_+_MongoDB_MCP_server-47A248?logo=mongodb&logoColor=white) | Ask the Atlas data questions in plain English; Claude writes and runs the MQL | Read-only server and read-only user; answers match the Spark mart ([demo](docs/mcp_demo.md)) |
 | **Streaming** | ![Pub/Sub](https://img.shields.io/badge/-Pub%2FSub-4285F4?logo=googlecloud&logoColor=white) | Replays 2023 reviews into Atlas | At-least-once delivery, no cluster running |
 | **Serve** | ![Cloud Run](https://img.shields.io/badge/-Cloud_Run_+_Streamlit-FF4B4B?logo=streamlit&logoColor=white) | Public 9-tab dashboard | Scales to zero; reads GCS directly; Atlas via a read-only secret |
 | **Build** | ![GitHub](https://img.shields.io/badge/-GitHub_·_Claude_Code-24292F?logo=github&logoColor=white) | Every change as a reviewed pull request | The agent worked under written rules (see below) |
@@ -303,7 +305,8 @@ rise above category = (brand 2022 − brand 2019) − (category 2022 − categor
 **MongoDB Atlas** (`beauty` database, free M0 tier, ~479 of 512 MB): `reviews` (190,711 reviews of the 11
 slipping brands, all years), `famous_reviews` (379,300 reviews of 10 big brands, 2019 and 2022),
 `complaint_label` and `famous_complaint_label` (2,100 Claude labels), `live_reviews` and `live_brand_stats`
-(the Pub/Sub feed). Search index `review_text` on title and text. More: [`docs/data_model.md`](docs/data_model.md).
+(the Pub/Sub feed). Search index `review_text` on title and text. Claude can query all of it through the
+[MongoDB MCP server](docs/mcp_demo.md). More: [`docs/data_model.md`](docs/data_model.md).
 
 ---
 
@@ -373,6 +376,7 @@ big names to track the category, with exceptions to watch (WAHL, NYX) and some t
 | Reviews under 20 characters | Spark (all categories) | DuckDB (All_Beauty Gold) | ✅ ~10.5% vs 10.7% |
 | 5-star burst reviews, All_Beauty | Spark | DuckDB | ✅ 184 = 184 |
 | Live feed counters | MQL | DuckDB on the export | ✅ 7,584 |
+| TecUnite 2022 low-star share | MongoDB MCP server (aggregate tool) | Spark mart | ✅ 998 reviews, 63.4% = 63.4% |
 | Claude complaint labels | Claude | blind hand labels (`mongo/hand_check.py`) | ⏳ in progress |
 
 The checks caught five real bugs, written up in [`docs/PROGRESS.md`](docs/PROGRESS.md): the Atlas Search
@@ -470,7 +474,10 @@ bash infra/pubsub_create.sh
 .venv/bin/python mongo/stream_publish.py --rate 50
 bash infra/pubsub_delete.sh
 
-# 6. Serve
+# 6. Ask Claude over the MongoDB MCP server (Claude Desktop; see docs/mcp_demo.md)
+bash mongo/mcp_server.sh --dryRun                           # check the settings; Claude Desktop starts it itself
+
+# 7. Serve
 .venv/bin/streamlit run dashboard/app.py                   # local
 bash infra/dashboard_secret.sh                             # read-only Atlas URI -> Secret Manager
 bash infra/deploy_dashboard.sh                             # -> Cloud Run, prints the public URL
@@ -518,6 +525,7 @@ beauty-brand-complaint-trends/
 ├── mongo/                           # MongoDB Atlas, Claude, Atlas Search, live feed
 │   ├── load_reviews.py · label_complaints.py · hand_check.py
 │   ├── q04_complaint_mix.py · q05_search_phrases.py · q07_sql_vs_mql.py
+│   ├── mcp_server.sh                #   starts the MongoDB MCP server for Claude, read-only
 │   └── stream_publish.py · stream_subscribe.py
 │
 ├── dashboard/app.py                 # Beauty Complaint Radar (Streamlit, 9 tabs)
@@ -588,7 +596,7 @@ MongoDB and Pub/Sub scripts and the dashboard, under rules I set and reviewed.
 - **Atlas holds 21 brands** because the free tier is 512 MB; the 10 big brands are loaded for 2019 and 2022 only.
 - **Claude labels are a sample** (50 per brand-year; one review = 2 points). A blind hand check is in progress.
 - **Future work:** validate complaints against FDA cosmetic adverse-event reports; process the live feed with
-  Spark Structured Streaming; query Atlas through Claude and the MongoDB MCP server; add price tiers once price
+  Spark Structured Streaming; add price tiers once price
   coverage improves.
 
 ---
