@@ -91,7 +91,56 @@ for example: there is no review ID and 495,107 rows repeat the same user + produ
 51.6% of beauty reviews sit on a variant `asin`, so everything groups on `parent_asin`; the brand
 lives in two fields; and price is missing for 63% of products.
 
-## 4. Architecture
+## 4. Exploratory data analysis
+
+Profiled over all 50.2M reviews in Spark (`spark/eda_traps.py`, `spark/reviewers.py`, saved in
+[`results/`](results/)), plus a review-length profile of All_Beauty in DuckDB on the Gold table.
+
+**Shape.** 50,244,263 reviews (10 fields: rating, title, text, user, product, time, helpful votes, verified …) and 1,939,067 products (title, store, price, details …), 2000–2023. Beauty
+reviews grew 2.5× from 2015 to 2021 and jumped 37% in 2020; 2023 stops in September.
+
+![Rating mix and review length](docs/img/eda_distributions.png)
+
+**Distributions.** Ratings are J-shaped: 65% of Beauty reviews are 5 stars and 17% are 1–2 stars,
+so a low-star review is a rare, strong signal and its *share* is what moves (the average fell only
+4.22★ → 3.96★ from 2019 to 2022 while the low-star share rose 15.2% → 21.2%). Review length
+(All_Beauty, 694,252 reviews): median 102 characters, 90th percentile 386, longest 14,989; 10.7%
+are under 20 characters (Spark measured ~10.5% in every category: the two engines agree).
+
+![Missing values and outliers](docs/img/eda_missing_outliers.png)
+
+**Missing values.** Price is missing for 63% of beauty products, the brand is only in the `store`
+field for 27.7% and missing from both for 2.7%; 8.9% of reviews are unverified and 1.0% are
+duplicate rows (no review ID). After joining products, 97.96% of Beauty reviews have a brand and
+100% have product info ([`results/data_quality.csv`](results/data_quality.csv)).
+
+**Outliers.** Accounts with 100+ reviews write 3% of reviews, are 80% unverified and give 1–2 stars
+6.3% of the time vs 23.1% for one-time reviewers ([`results/reviewer_tiers.csv`](results/reviewer_tiers.csv)).
+26,870 product-days have a sudden burst of 5-star reviews. Helpful votes are extremely skewed: 73% of
+reviews have none, the 99.9th percentile is 62 and the maximum is 646. Brand names include junk
+spellings (Rëvlóñ, Conair', Kiss--, Dove®).
+
+![Category trend and brand long tail](docs/img/eda_category_and_brands.png)
+
+**What surprised us, and what it changed:**
+
+| Finding | Design decision |
+|---|---|
+| Every category's low-star share rose ~6 pts, 2019 → 2022 | Measure each brand's rise **above its category**, not its raw rise |
+| 85% of 122,888 brands have under 100 reviews in all years | Keep brands with **≥ 1,000 reviews** in both years (259 brands, 28% of 2022 reviews) |
+| The top 10 brands write only 7.5% of Beauty reviews | No single brand drives the category baseline |
+| 495,107 repeated rows, 51.6% of reviews on variants, two brand fields | Dedupe, group on `parent_asin`, merge brand spellings in Gold |
+| 63% of prices missing | Outcome is **share of reviews**, not revenue |
+| Heavy reviewers are kinder; 5-star bursts exist | Query 06 re-tests the findings without them |
+| 2020 jump, 2023 partial | Headline is **2019 vs 2022**; 2023 shown as partial |
+
+Full trap list: [`docs/data_traps.md`](docs/data_traps.md).
+
+## 5. Architecture
+
+![Architecture: ingest, store, transform, query and AI, serve](docs/img/architecture.png)
+
+The same flow as text:
 
 ```
  Hugging Face (6 JSONL files, 26.3 GiB)
@@ -125,7 +174,14 @@ lives in two fields; and price is missing for 63% of products.
 MongoDB Atlas with Atlas Search, DuckDB, and the Claude API. **Big data:** 50.2M reviews processed on a multi-machine
 Spark cluster; the main jobs run in 2–9 minutes.
 
-## 5. Layers and data model
+**Performance and cost.** Silver is Parquet partitioned by category and year, so jobs and queries
+read only the partitions they need. Review text is dropped before the dedupe shuffle (only its length
+crosses it), the small product table is broadcast into the join, schemas are explicit (no inference
+pass over 50M rows), and marts are coalesced to a few files. Each Spark job runs in 2–9 minutes on
+1 master + 2 n2-standard-4 workers, and the cluster is deleted after every job; Cloud Run scales to
+zero. The live feed's lag fell from 52 s to 4.0 s (median) by writing to Atlas in 0.5 s batches.
+
+## 6. Layers and data model
 
 | Layer | Where | What | Checks |
 |---|---|---|---|
@@ -151,7 +207,7 @@ the 11 slipping brands, all years), `famous_reviews` (379,300 reviews of 10 big 
 `live_brand_stats` (the Pub/Sub feed). Search index `review_text` on title and text.
 More detail: [`docs/data_model.md`](docs/data_model.md).
 
-## 6. Analysis: the queries
+## 7. Analysis: the queries
 
 | # | Query | Engine | Question | Answer |
 |---|---|---|---|---|
@@ -166,7 +222,7 @@ More detail: [`docs/data_model.md`](docs/data_model.md).
 Run a SQL query with `.venv/bin/python queries/run.py queries/<file>.sql` and a MongoDB one with
 `.venv/bin/python mongo/<file>.py`. More in [`queries/README.md`](queries/README.md).
 
-## 7. Findings
+## 8. Findings
 
 Full tables and checks: [`docs/results_so_far.md`](docs/results_so_far.md).
 
@@ -200,7 +256,7 @@ Full tables and checks: [`docs/results_so_far.md`](docs/results_so_far.md).
 9. **Live:** replaying the 11 brands' 7,584 reviews from 2023 through Pub/Sub, TecUnite kept getting worse
    (69.6% low-star vs 63.4% in 2022) while most others eased.
 
-## 8. Conclusions (for a buyer)
+## 9. Conclusions (for a buyer)
 
 - **Judge a brand against its category, not against last year.** Almost every brand's low-star share
   rose; measured against the category, only a short list stands out (11 brands rose 9–40 points faster).
@@ -212,7 +268,7 @@ Full tables and checks: [`docs/results_so_far.md`](docs/results_so_far.md).
 - **Big names are mostly safe bets that track the category**, with exceptions worth watching
   (WAHL, NYX) and some that beat it (NIVEA, Dove, CeraVe, e.l.f.).
 
-## 9. Checks: every number twice
+## 10. Checks: every number twice
 
 | What | First engine | Second engine / known count | Result |
 |---|---|---|---|
@@ -231,7 +287,7 @@ Checks also caught real bugs, which are written up in [`docs/PROGRESS.md`](docs/
 analyzer dropping stop words ("not the same" matched every "same"), a download tool silently leaving a
 partial copy, old local files being counted twice, and the Atlas free tier blocking writes at 512 MB.
 
-## 10. Dashboard: Beauty Complaint Radar
+## 11. Dashboard: Beauty Complaint Radar
 
 **Live:** [https://beauty-complaint-radar-909556074519.us-central1.run.app](https://beauty-complaint-radar-909556074519.us-central1.run.app)
 
@@ -251,7 +307,7 @@ complaint types, plus the Atlas Search check) · **Did it matter?** (259-brand s
 refreshes every 2 seconds) · extras: **Face-off** and **Guess the brand**. Colors were validated for
 color-blind readers; every chart has a table view.
 
-## 11. How to run
+## 12. How to run
 
 Prerequisites: a GCP project and bucket (`infra/config.sh`), `gcloud` logged in, a MongoDB Atlas
 cluster with its URI in `.env` as `MONGODB_URI`, and `ant auth login` (or `ANTHROPIC_API_KEY`) for the
@@ -293,7 +349,7 @@ bash infra/deploy_dashboard.sh                             # -> Cloud Run, print
 Pub/Sub and Cloud Run inside their free tiers (the dashboard scales to zero), and about **$4.20** of Claude API calls in total (two labeling batches of
 1,100 and 1,000 reviews plus two 10-review tests).
 
-## 12. Using AI agents
+## 13. Using AI agents
 
 Claude Code (Opus) worked in this repo as a pair programmer: it wrote and ran the Spark jobs, the
 queries, the MongoDB and Pub/Sub scripts and the dashboard, under rules I set and reviewed.
@@ -312,9 +368,9 @@ How it was controlled:
 - **I approved every cost**: each Dataproc cluster, each labeling batch, the Pub/Sub topic, and the Atlas
   loads.
 - **Every result was checked**, and the checks caught several of Claude's own mistakes (listed in
-  section 9).
+  section 10).
 
-## 13. Limitations and future work
+## 14. Limitations and future work
 
 - **Reviews stand in for sales.** "Share of reviews" is a proxy; Amazon sales data is not public.
 - **2023 is partial** (the data ends in September), so 2019 and 2022 are the headline years; the yearly
@@ -336,5 +392,5 @@ How it was controlled:
 | [`mongo/`](mongo/) | Atlas loaders, Claude labeling, queries 04, 05, 07, the Pub/Sub feed |
 | [`dashboard/`](dashboard/), [`Dockerfile`](Dockerfile) | The Streamlit dashboard and its Cloud Run container |
 | [`results/`](results/) | Small aggregate CSVs (no review data) |
-| [`docs/`](docs/) | Progress log, data model, data traps, findings, check-in deck |
+| [`docs/`](docs/) | Progress log, data model, data traps, findings, check-in deck; `img/` holds the README figures |
 | [`CLAUDE.md`](CLAUDE.md), [`.claude/skills/`](.claude/skills/) | Rules and procedures for the AI agent |
